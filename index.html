@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#130F1E">
+<title>Gutter – read manga, manhwa and manhua</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root,:root[data-theme=dark]{--bg:#130F1E;--bg2:#1B1629;--card:#221C33;--line:#34294D;--ink:#F3EFFA;--mute:#A79EBF;--acc:#FF4F7B;--accink:#1A0A12;--ok:#3DE0C5;--shade:rgba(19,15,30,.0)}
+:root[data-theme=light]{--bg:#F6F3FB;--bg2:#FFFFFF;--card:#FFFFFF;--line:#DDD5EC;--ink:#1B1429;--mute:#6A6082;--acc:#E0245A;--accink:#FFFFFF;--ok:#0E9F8A}
+@media(prefers-color-scheme:light){:root[data-theme=auto]{--bg:#F6F3FB;--bg2:#FFFFFF;--card:#FFFFFF;--line:#DDD5EC;--ink:#1B1429;--mute:#6A6082;--acc:#E0245A;--accink:#FFFFFF;--ok:#0E9F8A}}
+@media(prefers-color-scheme:dark){:root[data-theme=auto]{--bg:#130F1E;--bg2:#1B1629;--card:#221C33;--line:#34294D;--ink:#F3EFFA;--mute:#A79EBF;--acc:#FF4F7B;--accink:#1A0A12;--ok:#3DE0C5}}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{font-family:Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45;padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+body.noscroll{overflow:hidden}
+a{color:inherit;text-decoration:none}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:4px}
+h1,h2,h3{font-weight:700;line-height:1.15}
+.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:18px;height:calc(58px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 16px 0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:8px;font-family:Unbounded,Figtree,sans-serif;font-weight:800;font-size:19px;letter-spacing:-.02em}
+.logo svg{width:26px;height:26px;color:var(--acc)}
+.dnav{display:none;gap:4px}
+.dnav a{padding:8px 12px;border-radius:8px;font-weight:600;color:var(--mute)}
+.dnav a:hover{color:var(--ink)}
+.dnav a.on{color:var(--ink);background:var(--card)}
+.hs{flex:1;max-width:340px;margin-left:auto}
+.hs input{width:100%;padding:9px 14px;border-radius:99px;border:1px solid var(--line);background:var(--bg2)}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg2);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.bnav a{padding:14px 4px;text-align:center;font-size:13px;font-weight:600;color:var(--mute)}
+.bnav a.on{color:var(--acc)}
+@media(min-width:820px){.dnav{display:flex}.bnav{display:none}body{padding-bottom:40px}.top{padding-left:32px;padding-right:32px}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;border-radius:99px;font-weight:700;background:var(--card);border:1px solid var(--line)}
+.btn:hover{border-color:var(--mute)}
+.btn.primary{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.btn.ghost{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff;backdrop-filter:blur(6px)}
+.btn.sm{padding:6px 14px;font-size:14px}
+.btn.on{border-color:var(--acc);color:var(--acc)}
+.btn[disabled]{opacity:.45;cursor:default}
+.page{max-width:1280px;margin:0 auto;padding:20px 16px}
+@media(min-width:820px){.page{padding:28px 32px}}
+.pt{font-size:28px;margin-bottom:16px}
+/* hero */
+.hero{position:relative;height:min(74vh,540px);min-height:420px;overflow:hidden;color:#fff;background:#000}
+.slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .7s,visibility .7s}
+.slide.on{opacity:1;visibility:visible}
+.hbg{position:absolute;inset:-30px;background-size:cover;background-position:center 25%;filter:blur(30px) brightness(.5) saturate(1.3);transform:scale(1.08)}
+.slide::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--bg) 2%,transparent 55%),linear-gradient(90deg,rgba(0,0,0,.45),transparent 70%)}
+.hin{position:absolute;z-index:1;left:0;right:0;bottom:0;max-width:1280px;margin:0 auto;padding:0 16px 56px;display:flex;align-items:flex-end;justify-content:space-between;gap:32px}
+@media(min-width:820px){.hin{padding:0 32px 64px}}
+.htxt{max-width:560px}
+.pill{display:inline-block;padding:3px 12px;border-radius:99px;background:var(--acc);color:var(--accink);font-weight:700;font-size:13px;margin-bottom:12px}
+.htxt h1{font-family:Unbounded,Figtree,sans-serif;font-size:clamp(24px,4.2vw,42px);font-weight:800;letter-spacing:-.02em;margin-bottom:8px;text-shadow:0 2px 18px rgba(0,0,0,.5)}
+.hmeta{opacity:.85;font-size:14px;margin-bottom:8px}
+.hdesc{opacity:.9;max-width:52ch;margin-bottom:18px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.hact{display:flex;gap:10px;flex-wrap:wrap}
+.hpost{display:none;width:210px;aspect-ratio:2/3;object-fit:cover;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,.55)}
+@media(min-width:820px){.hpost{display:block}}
+.dots{position:absolute;z-index:2;left:0;right:0;bottom:22px;display:flex;justify-content:center;gap:8px}
+.dot{width:26px;height:5px;border-radius:99px;background:rgba(255,255,255,.35)}
+.dot.on{background:var(--acc)}
+/* shelves */
+.shelf{margin:26px 0}
+.sh{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.sh h2{font-size:21px}
+.sh a{color:var(--mute);font-size:14px;font-weight:600}
+.sh a:hover{color:var(--acc)}
+.rw{position:relative}
+.rail{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:4px 2px 10px}
+.rail::-webkit-scrollbar{display:none}
+.rail .card{flex:0 0 148px;scroll-snap-align:start}
+@media(min-width:820px){.rail .card{flex-basis:176px}}
+.rbtn{display:none;position:absolute;top:42%;z-index:3;width:42px;height:42px;border-radius:50%;background:var(--bg2);border:1px solid var(--line);font-size:22px;line-height:1;box-shadow:0 6px 20px rgba(0,0,0,.35);transform:translateY(-50%)}
+.rbtn.l{left:-14px}.rbtn.r{right:-14px}
+@media(hover:hover) and (min-width:820px){.rw:hover .rbtn{display:block}}
+.skel .sk{flex:0 0 148px;aspect-ratio:2/3;border-radius:10px;background:var(--card)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:22px 14px}
+@media(min-width:820px){.grid{grid-template-columns:repeat(auto-fill,minmax(176px,1fr))}}
+.card{position:relative}
+.poster{position:relative;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--card);transition:transform .2s,box-shadow .2s}
+.card:hover .poster{transform:translateY(-4px);box-shadow:0 14px 30px rgba(0,0,0,.4)}
+.poster img{width:100%;height:100%;object-fit:cover;display:block}
+.badge{position:absolute;left:8px;top:8px;padding:2px 9px;border-radius:99px;background:rgba(19,15,30,.78);color:#fff;font-size:12px;font-weight:700;backdrop-filter:blur(4px)}
+.a18{position:absolute;left:8px;bottom:8px;padding:2px 8px;border-radius:6px;background:var(--acc);color:var(--accink);font-size:12px;font-weight:800}
+.blur img{filter:blur(16px) saturate(.8)}
+.card:hover .blur img,.card:focus-within .blur img{filter:none}
+.card h3{font-size:15px;font-weight:600;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sub{font-size:13px;color:var(--mute)}
+.qa{position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:50%;background:rgba(19,15,30,.82);color:#fff;font-size:18px;font-weight:700;line-height:1;opacity:0;transition:opacity .15s;backdrop-filter:blur(4px)}
+.qa.on{background:var(--ok);color:#06231E}
+.card:hover .qa,.card:focus-within .qa,.qa:focus-visible{opacity:1}
+@media(hover:none){.qa{opacity:1}}
+/* controls */
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 22px}
+.seg{display:flex;background:var(--card);border-radius:99px;padding:3px}
+.seg button{padding:7px 14px;border-radius:99px;font-weight:600;color:var(--mute)}
+.seg button.on{background:var(--acc);color:var(--accink)}
+select,.fi{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);max-width:100%}
+.big{width:100%;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);font-size:16px}
+.more{text-align:center;padding:28px 0}
+.msg{color:var(--mute);padding:16px 0;text-align:center}
+.err{border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0;background:var(--card)}
+.err p{margin-bottom:10px}
+.meta{color:var(--mute);font-size:14px}
+.empty{text-align:center;padding:56px 16px;color:var(--mute)}
+.empty h2{color:var(--ink);margin-bottom:6px}
+/* title page */
+.banner{position:relative;overflow:hidden;color:#fff}
+.banner .hbg{filter:blur(34px) brightness(.45) saturate(1.3)}
+.banner::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--bg) 0%,transparent 70%)}
+.bin{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:28px 16px 30px;display:grid;grid-template-columns:128px 1fr;gap:18px}
+@media(min-width:820px){.bin{grid-template-columns:230px 1fr;gap:32px;padding:44px 32px 36px}}
+.bin .poster{box-shadow:0 18px 44px rgba(0,0,0,.5)}
+.bin h1{font-family:Unbounded,Figtree,sans-serif;font-size:clamp(20px,3.6vw,34px);font-weight:800;letter-spacing:-.02em;margin-bottom:8px}
+.bin .meta{color:rgba(255,255,255,.8);margin-bottom:10px}
+.tg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.tg a,.tg span{padding:3px 11px;border-radius:99px;background:rgba(255,255,255,.14);font-size:13px}
+.bact{display:flex;flex-wrap:wrap;gap:10px}
+.bact .btn:not(.primary){background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff}
+.bact .btn.on{background:var(--ok);border-color:var(--ok);color:#06231E}
+.desc{white-space:pre-line;max-width:78ch;margin-bottom:8px}
+.chp{background:var(--bg2);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:18px}
+.chh{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.chh h2{font-size:19px}
+.chl{list-style:none;padding:0;max-height:70vh;overflow:auto}
+.ch{display:flex;justify-content:space-between;gap:14px;padding:13px 16px;border-bottom:1px solid var(--line)}
+.ch:hover{background:var(--card)}
+.ch small{color:var(--mute);text-align:right}
+.ch.read{color:var(--mute)}
+.ch.read span::before{content:"✓ ";color:var(--ok)}
+.ch.cur{box-shadow:inset 4px 0 0 var(--acc);background:var(--card)}
+/* lists */
+.tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;margin:10px 0 14px}
+.tab{flex:none;padding:8px 16px;border-radius:99px;background:var(--card);font-weight:600;color:var(--mute)}
+.tab small{margin-left:4px}
+.tab.on{background:var(--acc);color:var(--accink)}
+.tab.add{border:1px dashed var(--mute);background:none}
+.lhead{display:flex;gap:8px;margin-bottom:16px}
+/* settings */
+.row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.row small{display:block;color:var(--mute);max-width:52ch}
+.row input[type=text]{width:100%;max-width:320px}
+h2.sec{font-size:19px;margin:22px 0 2px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+/* modal + toast */
+#modal{position:fixed;inset:0;z-index:40;background:rgba(5,3,10,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+.mbox{width:min(440px,100%);max-height:86vh;overflow:auto;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:20px}
+.mbox h3{font-size:19px;margin-bottom:12px}
+.lrow{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.lrow span{flex:1}.lrow small{color:var(--mute)}
+.nl{display:flex;gap:8px;margin:14px 0}
+.nl input{flex:1;min-width:0}
+.mact{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+textarea.fi{width:100%;height:150px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+#toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+@media(min-width:820px){#toast{bottom:32px}}
+/* reader */
+#reader{position:fixed;inset:0;z-index:30;background:#0A0812;color:#F3EFFA}
+#rc{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch}
+#rc.scroll img{display:block;margin:0 auto;width:100%;max-width:860px;min-height:240px;background:#161226}
+#rc.paged{display:flex;align-items:center;justify-content:center}
+#rc.paged img{max-width:100%;max-height:100%;object-fit:contain}
+.rbar{position:absolute;left:0;right:0;z-index:2;display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(10,8,18,.92);transition:transform .2s}
+.rbar.top{top:0;padding-top:calc(10px + env(safe-area-inset-top))}
+.rbar.bot{bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom));justify-content:space-between}
+#reader.hide .top{transform:translateY(-100%)}
+#reader.hide .bot{transform:translateY(100%)}
+#reader .btn{background:#211A36;border-color:#3D3160;color:#F3EFFA}
+#reader .btn.primary{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.rt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.rend{padding:60px 16px 120px;text-align:center}
+.rend .btn{margin:6px}
+.rmsg{padding:80px 16px;text-align:center;color:#A79EBF}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#/home" aria-label="Gutter home"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="11" height="22" rx="2.5"/><rect x="15" y="3" width="11" height="10" rx="2.5"/><rect x="15" y="15" width="11" height="10" rx="2.5"/></svg>gutter</a>
+  <nav class="dnav" id="dnav">
+    <a href="#/home" data-r="home">Home</a><a href="#/explore" data-r="explore">Explore</a><a href="#/lists" data-r="lists">My lists</a><a href="#/settings" data-r="settings">Settings</a>
+  </nav>
+  <form class="hs" id="hs"><input type="search" id="hq" placeholder="Search titles" aria-label="Search titles"></form>
+</header>
+<main id="app"></main>
+<nav class="bnav" id="bnav">
+  <a href="#/home" data-r="home">Home</a><a href="#/explore" data-r="explore">Explore</a><a href="#/lists" data-r="lists">My lists</a><a href="#/settings" data-r="settings">Settings</a>
+</nav>
+<div id="reader" hidden></div>
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+
+<script>
+"use strict";
+const API = "https://api.mangadex.org";
+// After deploying the Cloudflare Worker, put its address here, e.g. "https://gutter-proxy.yourname.workers.dev/?url="
+const DEFAULT_PROXY = "https://gutter-proxy.lefaqer00.workers.dev/?url=";
+const $ = (s, e = document) => e.querySelector(s);
+const $$ = (s, e = document) => [...e.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const app = $("#app");
+
+/* ---------- storage ---------- */
+const KEY = "gutter:v1";
+const defLists = () => [
+  { id: "reading", name: "Reading list", sys: 1, items: [] },
+  { id: "later", name: "Read later", sys: 1, items: [] },
+  { id: "fav", name: "Favorites", sys: 1, items: [] }
+];
+const DB = { settings: { adult: false, blur: true, lang: "en", saver: false, mode: "scroll", rtl: false, theme: "dark", proxy: "" }, lists: defLists(), meta: {}, progress: {} };
+try {
+  const raw = JSON.parse(localStorage.getItem(KEY) || "{}");
+  Object.assign(DB.settings, raw.settings || {});
+  if (Array.isArray(raw.lists) && raw.lists.length) DB.lists = raw.lists;
+  DB.meta = raw.meta || {};
+  DB.progress = raw.progress || {};
+  if (raw.lib) for (const id of Object.keys(raw.lib)) { // migrate the first version's library
+    DB.meta[id] = DB.meta[id] || raw.lib[id];
+    if (!DB.lists[0].items.includes(id)) DB.lists[0].items.push(id);
+  }
+} catch (e) {}
+if (!DB.settings.proxy) DB.settings.proxy = DEFAULT_PROXY;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ settings: DB.settings, lists: DB.lists, meta: DB.meta, progress: DB.progress })); } catch (e) {} };
+const applyTheme = () => document.documentElement.setAttribute("data-theme", DB.settings.theme);
+applyTheme();
+let toastT;
+function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 2200); }
+function modal(html) {
+  const m = $("#modal"); m.innerHTML = `<div class="mbox" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false;
+  m.onclick = e => { if (e.target === m) closeModal(); };
+  return $(".mbox", m);
+}
+function closeModal() { const m = $("#modal"); m.hidden = true; m.innerHTML = ""; }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#modal").hidden) closeModal(); });
+
+/* ---------- lists ---------- */
+const getList = id => DB.lists.find(l => l.id === id);
+const has = (lid, mid) => !!getList(lid)?.items.includes(mid);
+function rememberMeta(m) { if (m) DB.meta[m.id] = { title: m.title, cover: m.cover, lang: m.lang, rating: m.rating, status: m.status }; }
+function setIn(lid, mid, on) {
+  const l = getList(lid); if (!l) return;
+  const i = l.items.indexOf(mid);
+  if (on && i < 0) { l.items.unshift(mid); rememberMeta(M[mid]); }
+  if (!on && i >= 0) l.items.splice(i, 1);
+  save();
+}
+const info = id => M[id] || (DB.meta[id] ? { id, desc: "", tags: [], tagIds: [], authors: [], ...DB.meta[id] } : null);
+function syncLater(id) {
+  const on = has("later", id);
+  $$(`[data-later="${id}"]`).forEach(b => {
+    if (b.classList.contains("qa")) { b.classList.toggle("on", on); b.textContent = on ? "✓" : "+"; }
+    else b.textContent = on ? "✓ Read later" : "+ Read later";
+  });
+}
+function listMenu(mid) {
+  const m = info(mid); if (!m) return;
+  const box = modal(`<h3>Save “${esc(m.title)}”</h3>
+    <div>${DB.lists.map(l => `<label class="lrow"><input type="checkbox" data-l="${l.id}" ${l.items.includes(mid) ? "checked" : ""}><span>${esc(l.name)}</span><small>${l.items.length}</small></label>`).join("")}</div>
+    <form class="nl" id="nl"><input class="fi" placeholder="New list name" maxlength="40" aria-label="New list name"><button class="btn">Create</button></form>
+    <div class="mact"><button class="btn primary" id="md">Done</button></div>`);
+  box.onchange = e => { if (e.target.dataset.l) { setIn(e.target.dataset.l, mid, e.target.checked); syncLater(mid); } };
+  $("#nl", box).onsubmit = e => {
+    e.preventDefault();
+    const n = $("input", e.target).value.trim(); if (!n) return;
+    const l = { id: "c" + Date.now().toString(36), name: n, items: [] }; DB.lists.push(l); setIn(l.id, mid, true); listMenu(mid);
+  };
+  $("#md", box).onclick = () => { closeModal(); route(true); };
+}
+function nameModal(title, val, ok) {
+  const box = modal(`<h3>${title}</h3><form class="nl" id="nf"><input class="fi" maxlength="40" value="${esc(val)}" aria-label="List name"><button class="btn primary">Save</button></form>`);
+  const inp = $("input", box); inp.focus(); inp.select();
+  $("#nf", box).onsubmit = e => { e.preventDefault(); const n = inp.value.trim(); if (n) { ok(n); closeModal(); } };
+}
+
+/* ---------- source: MangaDex (add other sources here) ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function api(path, params = {}, tries = 0) {
+  const u = new URL(API + path);
+  for (const [k, v] of Object.entries(params)) {
+    if (v == null || v === "") continue;
+    if (Array.isArray(v)) v.forEach(x => u.searchParams.append(k, x)); else u.searchParams.set(k, v);
+  }
+  const p = DB.settings.proxy;
+  const r = await fetch(p ? p + encodeURIComponent(u.toString()) : u.toString());
+  if (r.status === 429 && tries < 3) { await sleep(1200); return api(path, params, tries + 1); }
+  if (!r.ok) throw new Error("The source answered with status " + r.status);
+  return r.json();
+}
+const TYPES = { all: null, manga: ["ja"], manhwa: ["ko"], manhua: ["zh", "zh-hk"] };
+const TL = { all: "All", manga: "Manga", manhwa: "Manhwa", manhua: "Manhua" };
+const ORDER = { popular: "order[followedCount]", latest: "order[latestUploadedChapter]", rated: "order[rating]", relevance: "order[relevance]" };
+const typeOf = l => l === "ko" ? "Manhwa" : (l === "zh" || l === "zh-hk") ? "Manhua" : l === "ja" ? "Manga" : "Comic";
+const isAdult = r => r === "erotica" || r === "pornographic";
+const ratings = o => DB.settings.adult ? (o && o.only18 ? ["erotica", "pornographic"] : ["safe", "suggestive", "erotica", "pornographic"]) : ["safe", "suggestive"];
+const M = {};
+function mapManga(m) {
+  const a = m.attributes, rel = m.relationships || [];
+  const file = (rel.find(r => r.type === "cover_art") || {}).attributes?.fileName;
+  const x = {
+    id: m.id,
+    title: a.title.en || Object.values(a.title)[0] || "Untitled",
+    desc: a.description.en || Object.values(a.description)[0] || "",
+    cover: file ? `https://uploads.mangadex.org/covers/${m.id}/${file}.256.jpg` : "",
+    coverBig: file ? `https://uploads.mangadex.org/covers/${m.id}/${file}.512.jpg` : "",
+    lang: a.originalLanguage, status: a.status, year: a.year, rating: a.contentRating,
+    tags: (a.tags || []).map(t => t.attributes.name.en).filter(Boolean),
+    tagIds: (a.tags || []).map(t => t.id),
+    authors: rel.filter(r => r.type === "author").map(r => r.attributes?.name).filter(Boolean)
+  };
+  return (M[x.id] = x);
+}
+async function fetchManga(id) { return mapManga((await api("/manga/" + id, { "includes[]": ["cover_art", "author"] })).data); }
+async function fetchList(o) {
+  const p = {
+    limit: o.limit || 24, offset: o.offset || 0, "includes[]": ["cover_art", "author"],
+    "contentRating[]": o.safe ? ["safe", "suggestive"] : ratings(o),
+    "availableTranslatedLanguage[]": [DB.settings.lang], hasAvailableChapters: "true"
+  };
+  if (o.q) p.title = o.q;
+  if (TYPES[o.type]) p["originalLanguage[]"] = TYPES[o.type];
+  if (o.tag) p["includedTags[]"] = [o.tag];
+  p[ORDER[o.sort || "popular"]] = "desc";
+  const r = await api("/manga", p);
+  return { items: r.data.map(mapManga), total: r.total };
+}
+let TAGS = null;
+async function getTags() {
+  if (TAGS) return TAGS;
+  const r = await api("/manga/tag");
+  TAGS = r.data.filter(t => ["genre", "theme"].includes(t.attributes.group)).map(t => ({ id: t.id, name: t.attributes.name.en, group: t.attributes.group })).sort((a, b) => a.name.localeCompare(b.name));
+  return TAGS;
+}
+const chCache = {};
+async function getChapters(id) {
+  const k = id + DB.settings.lang;
+  if (chCache[k]) return chCache[k];
+  let all = [], offset = 0, total = 1;
+  while (offset < total && offset < 5000) {
+    const r = await api(`/manga/${id}/feed`, {
+      limit: 500, offset, "translatedLanguage[]": [DB.settings.lang], "order[volume]": "asc", "order[chapter]": "asc",
+      "contentRating[]": ["safe", "suggestive", "erotica", "pornographic"], "includes[]": ["scanlation_group"],
+      includeExternalUrl: 0, includeFuturePublishAt: 0
+    });
+    total = r.total; offset += r.data.length; all = all.concat(r.data);
+    if (!r.data.length) break;
+  }
+  const seen = new Map();
+  for (const c of all) {
+    const a = c.attributes;
+    if (!a.pages || a.externalUrl) continue;
+    const num = a.chapter == null ? "x" + c.id : a.chapter;
+    if (seen.has(num)) continue;
+    const g = (c.relationships.find(r => r.type === "scanlation_group") || {}).attributes?.name || "";
+    seen.set(num, { id: c.id, num: a.chapter, vol: a.volume, title: a.title || "", pages: a.pages, group: g });
+  }
+  return (chCache[k] = [...seen.values()]);
+}
+const chLabel = c => (c.num != null ? "Ch. " + c.num : "Oneshot") + (c.title ? " – " + c.title : "");
+
+/* ---------- shared UI pieces ---------- */
+const subOf = m => [typeOf(m.lang), m.status].filter(Boolean).join(", ");
+function card(m, o = {}) {
+  const adult = isAdult(m.rating), blur = adult && DB.settings.blur ? " blur" : "";
+  const later = has("later", m.id);
+  const btn = o.rm
+    ? `<button class="qa" data-rm="${m.id}" title="Remove from this list" aria-label="Remove from this list">✕</button>`
+    : `<button class="qa ${later ? "on" : ""}" data-later="${m.id}" title="Read later" aria-label="Toggle Read later">${later ? "✓" : "+"}</button>`;
+  return `<div class="card"><a href="#/manga/${m.id}"><div class="poster${blur}"><img loading="lazy" src="${esc(m.cover)}" alt=""><span class="badge">${typeOf(m.lang)}</span>${adult ? '<span class="a18">18+</span>' : ""}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(o.sub ?? subOf(m))}</p></a>${btn}</div>`;
+}
+const rail = html => `<div class="rw"><button class="rbtn l" aria-label="Scroll left">‹</button><div class="rail">${html}</div><button class="rbtn r" aria-label="Scroll right">›</button></div>`;
+const errHTML = e => `<div class="err"><p><b>Could not load.</b> ${esc(e.message || e)}</p><p class="meta">In the browser, the source may block requests from this page. Add a CORS proxy under Settings, or use the Android or desktop app.</p><button class="btn" id="retry">Try again</button></div>`;
+const progSub = id => { const p = DB.progress[id]; return p ? p.label + (p.done ? ", finished" : ", page " + ((p.page || 0) + 1)) : ""; };
+
+/* ---------- home ---------- */
+const HOME = { hero: null, shelves: {} };
+let heroTimer;
+const SHELVES = () => {
+  const s = [
+    { t: "Popular now", o: { sort: "popular" } },
+    { t: "Fresh chapters", o: { sort: "latest" } },
+    { t: "Top rated", o: { sort: "rated" } },
+    { t: "Trending manhwa", o: { type: "manhwa", sort: "popular" } },
+    { t: "Manhua to try", o: { type: "manhua", sort: "popular" } },
+    { t: "Manga favorites", o: { type: "manga", sort: "popular" } }
+  ];
+  if (DB.settings.adult) s.push({ t: "18+ picks", o: { only18: true, sort: "popular" } });
+  return s;
+};
+function heroHTML(items) {
+  return `<div class="hero" id="hero"><div>${items.map((m, i) => `<article class="slide ${i ? "" : "on"}"><div class="hbg" style="background-image:url('${esc(m.coverBig)}')"></div><div class="hin"><div class="htxt"><span class="pill">${typeOf(m.lang)}</span><h1>${esc(m.title)}</h1><p class="hmeta">${esc(m.tags.slice(0, 3).join(", "))}</p><p class="hdesc">${esc(m.desc)}</p><div class="hact"><a class="btn primary" href="#/manga/${m.id}">Read now</a><button class="btn ghost" data-later="${m.id}">${has("later", m.id) ? "✓ Read later" : "+ Read later"}</button></div></div><img class="hpost" src="${esc(m.coverBig)}" alt=""></div></article>`).join("")}</div><div class="dots">${items.map((_, i) => `<button class="dot ${i ? "" : "on"}" data-s="${i}" aria-label="Show featured title ${i + 1}"></button>`).join("")}</div></div>`;
+}
+function startHero() {
+  clearInterval(heroTimer);
+  const h = $("#hero"); if (!h) return;
+  const slides = $$(".slide", h), dots = $$(".dot", h); let cur = 0;
+  const show = i => { cur = i; slides.forEach((s, j) => s.classList.toggle("on", j === i)); dots.forEach((d, j) => d.classList.toggle("on", j === i)); };
+  dots.forEach(d => d.onclick = () => show(+d.dataset.s));
+  if (!matchMedia("(prefers-reduced-motion:reduce)").matches && slides.length > 1) {
+    const run = () => { clearInterval(heroTimer); heroTimer = setInterval(() => show((cur + 1) % slides.length), 7000); };
+    h.onmouseenter = () => clearInterval(heroTimer); h.onmouseleave = run; run();
+  }
+}
+function continueItems() {
+  return Object.keys(DB.progress).sort((a, b) => (DB.progress[b].ts || 0) - (DB.progress[a].ts || 0)).map(info).filter(Boolean).slice(0, 16);
+}
+async function vHome() {
+  app.dataset.v = "home";
+  const sh = SHELVES(), cont = continueItems();
+  app.innerHTML = `<div id="herow"></div><div class="page"><div id="cont"></div>${sh.map((s, i) => `<section class="shelf" id="sh${i}"><div class="sh"><h2>${s.t}</h2><a href="#/explore" data-ex="${esc(JSON.stringify(s.o))}">See all</a></div><div class="rail skel">${'<div class="sk"></div>'.repeat(8)}</div></section>`).join("")}<div id="homeerr"></div></div>`;
+  if (cont.length) $("#cont").innerHTML = `<section class="shelf"><div class="sh"><h2>Continue reading</h2><a href="#/lists">My lists</a></div>${rail(cont.map(m => card(m, { sub: progSub(m.id) })).join(""))}</section>`;
+  const alive = () => app.dataset.v === "home";
+  try {
+    if (!HOME.hero) HOME.hero = (await fetchList({ sort: "popular", limit: 12, safe: true })).items.filter(m => m.desc).slice(0, 6);
+    if (!alive()) return;
+    if (HOME.hero.length) { $("#herow").innerHTML = heroHTML(HOME.hero); startHero(); }
+    for (let i = 0; i < sh.length; i++) {
+      if (!HOME.shelves[i]) HOME.shelves[i] = (await fetchList({ ...sh[i].o, limit: 20 })).items;
+      if (!alive()) return;
+      const box = $("#sh" + i);
+      if (HOME.shelves[i].length) box.lastElementChild.outerHTML = rail(HOME.shelves[i].map(m => card(m)).join(""));
+      else box.remove();
+    }
+  } catch (e) {
+    if (!alive()) return;
+    $("#homeerr").innerHTML = errHTML(e); $("#retry").onclick = () => vHome();
+  }
+}
+
+/* ---------- explore ---------- */
+const EX = { q: "", type: "all", sort: "popular", tag: "", only18: false, items: [], offset: 0, total: 0 };
+async function exLoad(reset) {
+  if (reset) { EX.items = []; EX.offset = 0; EX.total = 0; $("#grid").innerHTML = ""; }
+  const more = $("#more"); more.innerHTML = '<p class="msg">Loading…</p>';
+  try {
+    const r = await fetchList({ ...EX, offset: EX.offset });
+    EX.items.push(...r.items); EX.offset += r.items.length; EX.total = r.total;
+    if (app.dataset.v !== "explore") return;
+    $("#grid").innerHTML = EX.items.map(m => card(m)).join("");
+    if (!EX.items.length) more.innerHTML = '<div class="empty"><h2>No titles found</h2><p>Try a different search or filter.</p></div>';
+    else if (EX.offset < EX.total) { more.innerHTML = '<button class="btn" id="lm">Load more</button>'; $("#lm").onclick = () => exLoad(false); }
+    else more.innerHTML = "";
+  } catch (e) { if (app.dataset.v !== "explore") return; more.innerHTML = errHTML(e); $("#retry").onclick = () => exLoad(false); }
+}
+function vExplore() {
+  app.dataset.v = "explore";
+  app.innerHTML = `<div class="page"><h1 class="pt">Explore</h1>
+    <form id="ef"><input class="big" id="eq" type="search" placeholder="Search by title" value="${esc(EX.q)}" aria-label="Search by title"></form>
+    <div class="filters">
+      <div class="seg" id="seg">${Object.keys(TYPES).map(k => `<button data-t="${k}" class="${k === EX.type ? "on" : ""}">${TL[k]}</button>`).join("")}</div>
+      <select id="esort" aria-label="Sort by"><option value="relevance">Best match</option><option value="popular">Most followed</option><option value="latest">Latest updates</option><option value="rated">Top rated</option></select>
+      <select id="etag" aria-label="Genre"><option value="">All genres</option></select>
+      ${DB.settings.adult ? `<button class="btn sm ${EX.only18 ? "on" : ""}" id="o18">18+ only</button>` : ""}
+    </div><div id="grid" class="grid"></div><div id="more" class="more"></div></div>`;
+  $("#esort").value = EX.sort;
+  $("#seg").onclick = e => { const t = e.target.dataset.t; if (!t) return; EX.type = t; vExplore(); };
+  $("#esort").onchange = e => { EX.sort = e.target.value; exLoad(true); };
+  $("#etag").onchange = e => { EX.tag = e.target.value; exLoad(true); };
+  if ($("#o18")) $("#o18").onclick = () => { EX.only18 = !EX.only18; vExplore(); };
+  $("#ef").onsubmit = e => { e.preventDefault(); EX.q = $("#eq").value.trim(); EX.sort = EX.q ? "relevance" : (EX.sort === "relevance" ? "popular" : EX.sort); $("#esort").value = EX.sort; exLoad(true); };
+  getTags().then(t => {
+    if (app.dataset.v !== "explore") return;
+    const opt = g => t.filter(x => x.group === g).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+    $("#etag").innerHTML = `<option value="">All genres</option><optgroup label="Genres">${opt("genre")}</optgroup><optgroup label="Themes">${opt("theme")}</optgroup>`;
+    $("#etag").value = EX.tag;
+  }).catch(() => {});
+  if (EX.sort === "relevance" && !EX.q) EX.sort = "popular", $("#esort").value = "popular";
+  if (EX.items.length) { $("#grid").innerHTML = EX.items.map(m => card(m)).join(""); $("#more").innerHTML = EX.offset < EX.total ? '<button class="btn" id="lm">Load more</button>' : ""; if ($("#lm")) $("#lm").onclick = () => exLoad(false); }
+  else exLoad(true);
+}
+
+/* ---------- my lists ---------- */
+function vLists(lid) {
+  app.dataset.v = "lists";
+  const cur = getList(lid) || DB.lists[0], cont = continueItems();
+  const items = cur.items.map(info).filter(Boolean);
+  const hint = cur.id === "later" ? "Tap the + on any cover to save it here for later." : cur.id === "reading" ? "Add the titles you follow with “Reading list” on a title page." : cur.id === "fav" ? "Mark your all-time picks here." : "Use “Lists” on any title page to add it here.";
+  app.innerHTML = `<div class="page"><h1 class="pt">My lists</h1>
+    ${cont.length ? `<section class="shelf" style="margin-top:0"><div class="sh"><h2>Continue reading</h2></div>${rail(cont.map(m => card(m, { sub: progSub(m.id) })).join(""))}</section>` : ""}
+    <div class="tabs">${DB.lists.map(l => `<a class="tab ${l.id === cur.id ? "on" : ""}" href="#/lists/${l.id}">${esc(l.name)}<small>${l.items.length}</small></a>`).join("")}<button class="tab add" id="nlb">+ New list</button></div>
+    ${cur.sys ? "" : '<div class="lhead"><button class="btn sm" id="lrn">Rename</button><button class="btn sm" id="ldel">Delete list</button></div>'}
+    ${items.length ? `<div class="grid">${items.map(m => card(m, { rm: 1, sub: progSub(m.id) || subOf(m) })).join("")}</div>` : `<div class="empty"><h2>${esc(cur.name)} is empty</h2><p>${hint}</p><p style="margin-top:14px"><a class="btn primary" href="#/explore">Find something to read</a></p></div>`}</div>`;
+  $("#nlb").onclick = () => nameModal("New list", "", n => { const l = { id: "c" + Date.now().toString(36), name: n, items: [] }; DB.lists.push(l); save(); location.hash = "#/lists/" + l.id; });
+  if ($("#lrn")) $("#lrn").onclick = () => nameModal("Rename list", cur.name, n => { cur.name = n; save(); route(true); });
+  if ($("#ldel")) $("#ldel").onclick = () => { if (confirm(`Delete “${cur.name}”? The titles stay available elsewhere.`)) { DB.lists = DB.lists.filter(l => l !== cur); save(); location.hash = "#/lists"; } };
+}
+
+/* ---------- title page ---------- */
+async function vManga(id) {
+  app.dataset.v = "m" + id;
+  app.innerHTML = '<p class="msg">Loading…</p>';
+  try {
+    const m = M[id]?.tagIds ? M[id] : await fetchManga(id);
+    rememberMeta(m);
+    const chs = await getChapters(id);
+    if (app.dataset.v !== "m" + id) return;
+    let newest = true, unread = false;
+    const draw = () => {
+      const p = DB.progress[id], read = p?.read || {};
+      let list = newest ? [...chs].reverse() : chs;
+      if (unread) list = list.filter(c => !read[c.id]);
+      const idx = p ? chs.findIndex(c => c.id === p.cid) : -1;
+      const next = p && idx >= 0 ? (p.done ? (chs[idx + 1] || chs[idx]) : chs[idx]) : chs[0];
+      const inR = has("reading", id), inL = has("later", id);
+      app.innerHTML = `
+        <div class="banner"><div class="hbg" style="background-image:url('${esc(m.coverBig)}')"></div>
+          <div class="bin"><div class="poster${isAdult(m.rating) && DB.settings.blur ? " blur" : ""}"><img src="${esc(m.coverBig || m.cover)}" alt=""></div>
+          <div><h1>${esc(m.title)}</h1>
+            <p class="meta">${typeOf(m.lang)}${m.status ? ", " + esc(m.status) : ""}${m.year ? ", " + m.year : ""}${m.authors.length ? " by " + esc(m.authors.slice(0, 2).join(" and ")) : ""}${isAdult(m.rating) ? ", 18+" : ""}</p>
+            <div class="tg">${m.tags.slice(0, 8).map((t, i) => `<a href="#/explore" data-ex="${esc(JSON.stringify({ tag: m.tagIds[i], type: "all", sort: "popular" }))}">${esc(t)}</a>`).join("")}</div>
+            <div class="bact">
+              ${next ? `<a class="btn primary" href="#/read/${id}/${next.id}">${p ? (p.done && chs[idx + 1] ? "Read next: " : "Continue: ") + esc(chLabel(next).split(" – ")[0]) : "Start reading"}</a>` : ""}
+              <button class="btn ${inR ? "on" : ""}" id="b-r">${inR ? "In reading list ✓" : "+ Reading list"}</button>
+              <button class="btn ${inL ? "on" : ""}" id="b-l">${inL ? "Saved for later ✓" : "+ Read later"}</button>
+              <button class="btn" id="b-m">Lists…</button>
+            </div></div></div></div>
+        <div class="page" style="padding-top:8px">
+          <details><summary class="meta" style="cursor:pointer;margin-bottom:8px">Synopsis</summary><p class="desc">${esc(m.desc) || "No synopsis available."}</p></details>
+          <div class="chp"><div class="chh"><h2>${chs.length} chapters</h2><div style="display:flex;gap:8px"><button class="btn sm ${unread ? "on" : ""}" id="b-u">Unread only</button><button class="btn sm" id="b-s">${newest ? "Newest first" : "Oldest first"}</button></div></div>
+          ${list.length ? `<ol class="chl">${list.map(c => `<li><a class="ch ${read[c.id] ? "read" : ""} ${p && p.cid === c.id && !p.done ? "cur" : ""}" href="#/read/${id}/${c.id}"><span>${esc(chLabel(c))}</span><small>${c.vol ? "Vol. " + esc(c.vol) + ", " : ""}${esc(c.group)}</small></a></li>`).join("")}</ol>` : `<p class="msg">${chs.length ? "You have read everything here." : "No chapters in this language yet. Change the language in Settings."}</p>`}</div>
+          <section class="shelf" id="sim" hidden><div class="sh"><h2>More like this</h2></div><div id="simr"></div></section>
+        </div>`;
+      const tog = (lid, msg) => { const on = !has(lid, id); setIn(lid, id, on); toast(on ? "Added to " + msg : "Removed from " + msg); draw(); };
+      $("#b-r").onclick = () => tog("reading", "Reading list");
+      $("#b-l").onclick = () => tog("later", "Read later");
+      $("#b-m").onclick = () => listMenu(id);
+      $("#b-s").onclick = () => { newest = !newest; draw(); };
+      $("#b-u").onclick = () => { unread = !unread; draw(); };
+      const t = m.tagIds[0];
+      if (t) fetchList({ tag: t, sort: "popular", limit: 14 }).then(r => {
+        const it = r.items.filter(x => x.id !== id); if (!it.length || app.dataset.v !== "m" + id) return;
+        $("#sim").hidden = false; $("#simr").innerHTML = rail(it.map(x => card(x)).join(""));
+      }).catch(() => {});
+    };
+    draw();
+  } catch (e) { app.innerHTML = `<div class="page">${errHTML(e)}</div>`; $("#retry").onclick = () => vManga(id); }
+}
+
+/* ---------- settings ---------- */
+const LANGS = { en: "English", es: "Spanish", "es-la": "Spanish (LATAM)", fr: "French", "pt-br": "Portuguese (BR)", id: "Indonesian", ru: "Russian", vi: "Vietnamese", tr: "Turkish", it: "Italian", de: "German", pl: "Polish", th: "Thai", ar: "Arabic" };
+function resetCaches() { HOME.hero = null; HOME.shelves = {}; EX.items = []; EX.offset = 0; }
+function vSettings() {
+  app.dataset.v = "settings";
+  const s = DB.settings;
+  app.innerHTML = `<div class="page" style="max-width:760px"><h1 class="pt">Settings</h1>
+    <h2 class="sec">Reading</h2>
+    <div class="row"><div>Chapter language</div><select id="s-lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+    <div class="row"><div>Reader mode<small>Scroll suits manhwa and manhua. Pages suits manga.</small></div><select id="s-mode"><option value="scroll">Scroll</option><option value="paged">Pages</option></select></div>
+    <div class="row"><div>Right-to-left pages<small>For manga in Pages mode: tap the left side to go forward.</small></div><input type="checkbox" id="s-rtl"></div>
+    <div class="row"><div>Data saver<small>Loads smaller, compressed page images.</small></div><input type="checkbox" id="s-saver"></div>
+    <h2 class="sec">Adult content</h2>
+    <div class="row"><div>Show 18+ titles<small>Includes erotica and pornographic ratings. For adults only.</small></div><input type="checkbox" id="s-adult"></div>
+    <div class="row"><div>Blur 18+ covers in lists<small>Hover or focus a cover to reveal it.</small></div><input type="checkbox" id="s-blur"></div>
+    <h2 class="sec">App</h2>
+    <div class="row"><div>Theme</div><select id="s-theme"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Match device</option></select></div>
+    <div class="row"><div>Backup and restore<small>Copy your lists and progress as text, or paste a backup to restore it.</small></div><button class="btn" id="s-bk">Open</button></div>
+    <div class="row"><div>CORS proxy (browser only)<small>Optional. A URL prefix that the API address is appended to, for example https://your-proxy.example/?url=</small></div><input class="fi" type="text" id="s-proxy" placeholder="Leave empty if it works"></div>
+    <div class="row"><div>Clear all data<small>Removes lists, progress and settings on this device.</small></div><button class="btn" id="s-reset">Clear</button></div>
+    <p class="meta" style="margin-top:20px">Titles, covers and pages come from MangaDex and its community uploaders. Gutter stores your data only on this device.</p></div>`;
+  $("#s-lang").value = s.lang; $("#s-mode").value = s.mode; $("#s-theme").value = s.theme;
+  ["saver", "adult", "blur", "rtl"].forEach(k => $("#s-" + k).checked = s[k]);
+  $("#s-proxy").value = s.proxy;
+  $("#s-lang").onchange = e => { s.lang = e.target.value; resetCaches(); save(); };
+  $("#s-mode").onchange = e => { s.mode = e.target.value; save(); };
+  $("#s-theme").onchange = e => { s.theme = e.target.value; applyTheme(); save(); };
+  $("#s-saver").onchange = e => { s.saver = e.target.checked; save(); };
+  $("#s-rtl").onchange = e => { s.rtl = e.target.checked; save(); };
+  $("#s-blur").onchange = e => { s.blur = e.target.checked; save(); };
+  $("#s-proxy").onchange = e => { s.proxy = e.target.value.trim(); save(); };
+  $("#s-adult").onchange = e => {
+    if (e.target.checked && !confirm("This shows sexually explicit titles. Continue only if you are 18 or older (or the age of majority where you live).")) { e.target.checked = false; return; }
+    s.adult = e.target.checked; EX.only18 = false; resetCaches(); save();
+  };
+  $("#s-bk").onclick = () => {
+    const box = modal(`<h3>Backup and restore</h3><p class="meta" style="margin-bottom:10px">Copy this text somewhere safe. To restore, paste a backup here and choose Restore.</p><textarea class="fi" id="bkt" spellcheck="false"></textarea><div class="mact"><button class="btn" id="bkc">Copy</button><button class="btn primary" id="bkr">Restore</button></div>`);
+    const t = $("#bkt", box); t.value = JSON.stringify({ lists: DB.lists, meta: DB.meta, progress: DB.progress });
+    $("#bkc", box).onclick = () => { t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand("copy"); } toast("Backup copied"); };
+    $("#bkr", box).onclick = () => {
+      try {
+        const d = JSON.parse(t.value);
+        if (!Array.isArray(d.lists)) throw 0;
+        DB.lists = d.lists; DB.meta = d.meta || {}; DB.progress = d.progress || {}; save(); closeModal(); toast("Backup restored");
+      } catch (e) { toast("That is not a valid backup"); }
+    };
+  };
+  $("#s-reset").onclick = () => { if (confirm("Clear everything stored by Gutter on this device?")) { localStorage.removeItem(KEY); location.hash = "#/home"; location.reload(); } };
+}
+
+/* ---------- reader ---------- */
+let rState = null;
+function setProg(mid, c, page, total) {
+  const p = DB.progress[mid] || (DB.progress[mid] = { read: {} });
+  p.cid = c.id; p.label = chLabel(c).split(" – ")[0]; p.page = page; p.ts = Date.now(); p.done = page >= total - 1;
+  if (p.done) p.read[c.id] = 1;
+  if (!DB.meta[mid]) rememberMeta(M[mid]);
+  save();
+}
+async function reader(mid, cid) {
+  const R = $("#reader");
+  R.hidden = false; R.classList.remove("hide"); document.body.classList.add("noscroll");
+  R.innerHTML = '<p class="rmsg">Loading chapter…</p>';
+  try {
+    const chs = await getChapters(mid);
+    const i = chs.findIndex(c => c.id === cid), c = chs[i];
+    if (!c) throw new Error("Chapter not found in this language.");
+    const ah = await api("/at-home/server/" + cid);
+    const ch = ah.chapter, saver = DB.settings.saver;
+    const files = saver ? ch.dataSaver : ch.data, dir = saver ? "data-saver" : "data";
+    const urls = files.map(f => `${ah.baseUrl}/${dir}/${ch.hash}/${f}`);
+    const title = info(mid)?.title || "";
+    if (!has("reading", mid) && !has("later", mid) && !DB.progress[mid]) { /* progress alone puts it in Continue reading */ }
+    const prev = chs[i - 1], next = chs[i + 1];
+    let page = Math.min(DB.progress[mid]?.cid === cid && !DB.progress[mid].done ? DB.progress[mid].page || 0 : 0, urls.length - 1);
+    const go = id => { location.hash = `#/read/${mid}/${id}`; };
+    rState = { mid, cid };
+    const draw = () => {
+      const mode = DB.settings.mode;
+      R.innerHTML = `
+        <header class="rbar top"><button class="btn sm" id="rb">Back</button><div class="rt">${esc(title)}, ${esc(chLabel(c))}</div><button class="btn sm" id="rm">${mode === "scroll" ? "Pages" : "Scroll"}</button></header>
+        <div id="rc" class="${mode}"></div>
+        <footer class="rbar bot"><button class="btn sm" id="rp" ${prev ? "" : "disabled"}>Previous</button><span id="rpg"></span><button class="btn sm" id="rn" ${next ? "" : "disabled"}>Next</button></footer>`;
+      const rc = $("#rc"), pg = $("#rpg");
+      $("#rb").onclick = () => { location.hash = "#/manga/" + mid; };
+      $("#rm").onclick = () => { DB.settings.mode = mode === "scroll" ? "paged" : "scroll"; save(); draw(); };
+      $("#rp").onclick = () => prev && go(prev.id);
+      $("#rn").onclick = () => next && go(next.id);
+      const mkImg = (u, idx) => { const im = new Image(); im.alt = "Page " + (idx + 1); im.decoding = "async"; im.onerror = () => { if (!im.dataset.r) { im.dataset.r = 1; im.src = u + "?r=" + Date.now(); } }; im.src = u; return im; };
+      const upd = n => { page = n; pg.textContent = `${n + 1} / ${urls.length}`; setProg(mid, c, n, urls.length); };
+      if (mode === "scroll") {
+        urls.forEach((u, idx) => { const im = mkImg(u, idx); im.dataset.i = idx; if (idx > 1) im.loading = "lazy"; rc.appendChild(im); });
+        const end = document.createElement("div"); end.className = "rend";
+        end.innerHTML = `<p class="meta">End of ${esc(chLabel(c).split(" – ")[0])}</p>${next ? '<button class="btn primary" id="en">Next chapter</button>' : '<p class="meta">You are caught up.</p>'}<button class="btn" id="eb">Chapter list</button>`;
+        rc.appendChild(end);
+        $("#eb", end).onclick = () => { location.hash = "#/manga/" + mid; };
+        if (next) $("#en", end).onclick = () => go(next.id);
+        const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) upd(+e.target.dataset.i); }), { root: rc, threshold: 0.4 });
+        $$("img", rc).forEach(im => io.observe(im));
+        pg.textContent = `1 / ${urls.length}`;
+        if (page > 0) setTimeout(() => $(`img[data-i="${page}"]`, rc)?.scrollIntoView(), 150);
+        rc.onclick = () => R.classList.toggle("hide");
+      } else {
+        const show = n => {
+          if (n < 0) return prev && go(prev.id);
+          if (n >= urls.length) { setProg(mid, c, urls.length, urls.length); return next ? go(next.id) : (location.hash = "#/manga/" + mid); }
+          rc.innerHTML = ""; rc.appendChild(mkImg(urls[n], n)); upd(n);
+          if (urls[n + 1]) mkImg(urls[n + 1], n + 1);
+        };
+        const fwd = () => show(page + 1), back = () => show(page - 1);
+        rc.onclick = e => {
+          const x = e.clientX / rc.clientWidth, rtl = DB.settings.rtl;
+          if (x < .3) (rtl ? fwd : back)(); else if (x > .7) (rtl ? back : fwd)(); else R.classList.toggle("hide");
+        };
+        rState.fwd = fwd; rState.back = back;
+        show(page);
+      }
+    };
+    draw();
+    rState.key = e => {
+      if (DB.settings.mode !== "paged" || !rState.fwd) return;
+      const rtl = DB.settings.rtl;
+      if (e.key === "ArrowRight") (rtl ? rState.back : rState.fwd)();
+      if (e.key === "ArrowLeft") (rtl ? rState.fwd : rState.back)();
+    };
+  } catch (e) {
+    R.innerHTML = `<div style="padding:calc(40px + env(safe-area-inset-top)) 16px"><p class="rmsg">${esc(e.message)}</p><p style="text-align:center"><button class="btn" id="rb">Back to title</button></p></div>`;
+    $("#rb").onclick = () => { location.hash = "#/manga/" + mid; };
+  }
+}
+document.addEventListener("keydown", e => { if (rState && rState.key && !$("#reader").hidden) rState.key(e); });
+
+/* ---------- global actions ---------- */
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-later],[data-rm],[data-ex],.rbtn");
+  if (!t) return;
+  if (t.dataset.later) {
+    e.preventDefault(); const id = t.dataset.later, on = !has("later", id);
+    if (!M[id] && !DB.meta[id]) return;
+    setIn("later", id, on); syncLater(id); toast(on ? "Saved to Read later" : "Removed from Read later");
+  } else if (t.dataset.rm) {
+    e.preventDefault(); const lid = (location.hash.split("/")[2]) || "reading";
+    setIn(lid, t.dataset.rm, false); route(true);
+  } else if (t.dataset.ex) {
+    Object.assign(EX, { q: "", type: "all", sort: "popular", tag: "", only18: false, items: [], offset: 0, total: 0 }, JSON.parse(t.dataset.ex));
+    if (location.hash === "#/explore") route();
+  } else if (t.classList.contains("rbtn")) {
+    const r = $(".rail", t.parentElement); r.scrollBy({ left: (t.classList.contains("l") ? -1 : 1) * r.clientWidth * .85, behavior: "smooth" });
+  }
+});
+$("#hs").onsubmit = e => {
+  e.preventDefault();
+  const q = $("#hq").value.trim(); if (!q) return;
+  Object.assign(EX, { q, type: "all", sort: "relevance", tag: "", only18: false, items: [], offset: 0, total: 0 });
+  $("#hq").value = ""; $("#hq").blur();
+  if (location.hash === "#/explore") route(); else location.hash = "#/explore";
+};
+
+/* ---------- router ---------- */
+function route(keep) {
+  const [a, b, c] = (location.hash.slice(2) || "home").split("/");
+  const R = $("#reader");
+  if (a === "read") { if (!app.dataset.v) vManga(b); return reader(b, c); }
+  R.hidden = true; R.innerHTML = ""; rState = null; document.body.classList.remove("noscroll");
+  clearInterval(heroTimer);
+  $$("#dnav a,#bnav a").forEach(x => x.classList.toggle("on", x.dataset.r === a || (a === "manga" && x.dataset.r === "explore")));
+  if (keep !== true) window.scrollTo(0, 0);
+  const y = keep === true ? window.scrollY : 0;
+  if (a === "manga") vManga(b);
+  else if (a === "explore") vExplore();
+  else if (a === "lists") vLists(b);
+  else if (a === "settings") vSettings();
+  else vHome();
+  if (keep === true) window.scrollTo(0, y);
+}
+window.addEventListener("hashchange", () => route());
+route();
+</script>
+</body>
+</html>
