@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#130F1E">
+<meta name="referrer" content="no-referrer">
 <title>Gutter – read manga, manhwa and manhua</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
@@ -199,7 +200,7 @@ textarea.fi{width:100%;height:150px;font:13px/1.4 ui-monospace,Menlo,Consolas,mo
 "use strict";
 const API = "https://api.mangadex.org";
 // After deploying the Cloudflare Worker, put its address here, e.g. "https://gutter-proxy.yourname.workers.dev/?url="
-const DEFAULT_PROXY = "https://gutter-proxy.lefaqer00.workers.dev/?url=";
+const DEFAULT_PROXY = "";
 const $ = (s, e = document) => e.querySelector(s);
 const $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -370,7 +371,7 @@ function card(m, o = {}) {
   const btn = o.rm
     ? `<button class="qa" data-rm="${m.id}" title="Remove from this list" aria-label="Remove from this list">✕</button>`
     : `<button class="qa ${later ? "on" : ""}" data-later="${m.id}" title="Read later" aria-label="Toggle Read later">${later ? "✓" : "+"}</button>`;
-  return `<div class="card"><a href="#/manga/${m.id}"><div class="poster${blur}"><img loading="lazy" src="${esc(m.cover)}" alt=""><span class="badge">${typeOf(m.lang)}</span>${adult ? '<span class="a18">18+</span>' : ""}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(o.sub ?? subOf(m))}</p></a>${btn}</div>`;
+  return `<div class="card"><a href="#/manga/${m.id}"><div class="poster${blur}"><img loading="lazy" referrerpolicy="no-referrer" src="${esc(m.cover)}" alt=""><span class="badge">${typeOf(m.lang)}</span>${adult ? '<span class="a18">18+</span>' : ""}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(o.sub ?? subOf(m))}</p></a>${btn}</div>`;
 }
 const rail = html => `<div class="rw"><button class="rbtn l" aria-label="Scroll left">‹</button><div class="rail">${html}</div><button class="rbtn r" aria-label="Scroll right">›</button></div>`;
 const errHTML = e => `<div class="err"><p><b>Could not load.</b> ${esc(e.message || e)}</p><p class="meta">In the browser, the source may block requests from this page. Add a CORS proxy under Settings, or use the Android or desktop app.</p><button class="btn" id="retry">Try again</button></div>`;
@@ -628,7 +629,20 @@ async function reader(mid, cid) {
       $("#rm").onclick = () => { DB.settings.mode = mode === "scroll" ? "paged" : "scroll"; save(); draw(); };
       $("#rp").onclick = () => prev && go(prev.id);
       $("#rn").onclick = () => next && go(next.id);
-      const mkImg = (u, idx) => { const im = new Image(); im.alt = "Page " + (idx + 1); im.decoding = "async"; im.onerror = () => { if (!im.dataset.r) { im.dataset.r = 1; im.src = u + "?r=" + Date.now(); } }; im.src = u; return im; };
+      const mkImg = (u, idx) => {
+        const im = new Image(); im.alt = "Page " + (idx + 1); im.decoding = "async"; im.referrerPolicy = "no-referrer";
+        im.onerror = async () => {
+          const n = +(im.dataset.r || 0); im.dataset.r = n + 1;
+          try {
+            if (n === 0) { await sleep(900); im.src = u; }
+            else if (n === 1 || n === 2) {
+              const a = await api("/at-home/server/" + cid), q = n === 1 ? saver : !saver;
+              im.src = `${a.baseUrl}/${q ? "data-saver" : "data"}/${a.chapter.hash}/${(q ? a.chapter.dataSaver : a.chapter.data)[idx]}`;
+            }
+          } catch (e) {}
+        };
+        im.src = u; return im;
+      };
       const upd = n => { page = n; pg.textContent = `${n + 1} / ${urls.length}`; setProg(mid, c, n, urls.length); };
       if (mode === "scroll") {
         urls.forEach((u, idx) => { const im = mkImg(u, idx); im.dataset.i = idx; if (idx > 1) im.loading = "lazy"; rc.appendChild(im); });
@@ -671,6 +685,15 @@ async function reader(mid, cid) {
   }
 }
 document.addEventListener("keydown", e => { if (rState && rState.key && !$("#reader").hidden) rState.key(e); });
+
+/* ---------- cover image recovery ---------- */
+document.addEventListener("error", e => {
+  const im = e.target;
+  if (!im || im.tagName !== "IMG" || !im.closest(".poster")) return;
+  const n = +(im.dataset.r || 0); im.dataset.r = n + 1;
+  if (n === 0) setTimeout(() => { im.src = im.src; }, 1200);
+  else if (n === 1) im.src = im.src.replace(/\.(256|512)\.jpg$/, "");
+}, true);
 
 /* ---------- global actions ---------- */
 document.addEventListener("click", e => {
