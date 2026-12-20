@@ -213,20 +213,21 @@ const defLists = () => [
   { id: "later", name: "Read later", sys: 1, items: [] },
   { id: "fav", name: "Favorites", sys: 1, items: [] }
 ];
-const DB = { settings: { adult: false, blur: true, lang: "en", saver: false, mode: "scroll", rtl: false, theme: "dark", proxy: "" }, lists: defLists(), meta: {}, progress: {} };
+const DB = { settings: { adult: false, blur: true, lang: "en", saver: false, mode: "scroll", rtl: false, theme: "dark", proxy: "" }, lists: defLists(), meta: {}, progress: {}, titleLang: {} };
 try {
   const raw = JSON.parse(localStorage.getItem(KEY) || "{}");
   Object.assign(DB.settings, raw.settings || {});
   if (Array.isArray(raw.lists) && raw.lists.length) DB.lists = raw.lists;
   DB.meta = raw.meta || {};
   DB.progress = raw.progress || {};
+  DB.titleLang = raw.titleLang || {};
   if (raw.lib) for (const id of Object.keys(raw.lib)) { // migrate the first version's library
     DB.meta[id] = DB.meta[id] || raw.lib[id];
     if (!DB.lists[0].items.includes(id)) DB.lists[0].items.push(id);
   }
 } catch (e) {}
 if (!DB.settings.proxy) DB.settings.proxy = DEFAULT_PROXY;
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ settings: DB.settings, lists: DB.lists, meta: DB.meta, progress: DB.progress })); } catch (e) {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ settings: DB.settings, lists: DB.lists, meta: DB.meta, progress: DB.progress, titleLang: DB.titleLang })); } catch (e) {} };
 const applyTheme = () => document.documentElement.setAttribute("data-theme", DB.settings.theme);
 applyTheme();
 let toastT;
@@ -286,10 +287,15 @@ async function api(path, params = {}, tries = 0) {
     if (v == null || v === "") continue;
     if (Array.isArray(v)) v.forEach(x => u.searchParams.append(k, x)); else u.searchParams.set(k, v);
   }
-  const p = DB.settings.proxy;
+  let p = (DB.settings.proxy || "").trim();
+  if (p && !/^https?:\/\//i.test(p)) p = "https://" + p;
+  if (p && !/url=/.test(p)) p = p.replace(/[?\/]*$/, "") + "/?url=";   // tolerate a value saved without "?url="
   const r = await fetch(p ? p + encodeURIComponent(u.toString()) : u.toString());
   if (r.status === 429 && tries < 3) { await sleep(1200); return api(path, params, tries + 1); }
-  if (!r.ok) throw new Error("The source answered with status " + r.status);
+  if (!r.ok) {
+    let body = ""; try { body = (await r.text()).replace(/\s+/g, " ").slice(0, 160); } catch (e) {}
+    throw new Error(`Status ${r.status}${p ? " from the proxy" : ""} on ${path}${body ? ": " + body : ""}`);
+  }
   return r.json();
 }
 const TYPES = { all: null, manga: ["ja"], manhwa: ["ko"], manhua: ["zh", "zh-hk"] };
@@ -311,6 +317,7 @@ function mapManga(m) {
     lang: a.originalLanguage, status: a.status, year: a.year, rating: a.contentRating,
     tags: (a.tags || []).map(t => t.attributes.name.en).filter(Boolean),
     tagIds: (a.tags || []).map(t => t.id),
+    langs: a.availableTranslatedLanguages || [],
     authors: rel.filter(r => r.type === "author").map(r => r.attributes?.name).filter(Boolean)
   };
   return (M[x.id] = x);
@@ -337,27 +344,30 @@ async function getTags() {
   return TAGS;
 }
 const chCache = {};
+const langFor = id => (DB.titleLang && DB.titleLang[id]) || DB.settings.lang;
 async function getChapters(id) {
-  const k = id + DB.settings.lang;
+  const lang = langFor(id), k = id + lang;
   if (chCache[k]) return chCache[k];
   let all = [], offset = 0, total = 1;
-  while (offset < total && offset < 5000) {
+  while (offset < total && offset < 9500) {
     const r = await api(`/manga/${id}/feed`, {
-      limit: 500, offset, "translatedLanguage[]": [DB.settings.lang], "order[volume]": "asc", "order[chapter]": "asc",
+      limit: 500, offset, "translatedLanguage[]": [lang], "order[volume]": "asc", "order[chapter]": "asc",
       "contentRating[]": ["safe", "suggestive", "erotica", "pornographic"], "includes[]": ["scanlation_group"],
-      includeExternalUrl: 0, includeFuturePublishAt: 0
+      includeFuturePublishAt: 0
     });
     total = r.total; offset += r.data.length; all = all.concat(r.data);
     if (!r.data.length) break;
   }
+  // one entry per volume+chapter (so numbering that restarts each season is kept); hosted copies beat external links
   const seen = new Map();
   for (const c of all) {
-    const a = c.attributes;
-    if (!a.pages || a.externalUrl) continue;
-    const num = a.chapter == null ? "x" + c.id : a.chapter;
-    if (seen.has(num)) continue;
+    const a = c.attributes, ext = a.externalUrl || "";
+    if (!ext && !a.pages) continue;
+    const key = (a.volume ?? "") + "|" + (a.chapter == null ? "x" + c.id : a.chapter);
     const g = (c.relationships.find(r => r.type === "scanlation_group") || {}).attributes?.name || "";
-    seen.set(num, { id: c.id, num: a.chapter, vol: a.volume, title: a.title || "", pages: a.pages, group: g });
+    const it = { id: c.id, num: a.chapter, vol: a.volume, title: a.title || "", pages: a.pages || 0, group: g, ext };
+    const p = seen.get(key);
+    if (!p || (p.ext && !ext) || (!p.ext && !ext && it.pages > p.pages)) seen.set(key, it);
   }
   return (chCache[k] = [...seen.values()]);
 }
@@ -374,7 +384,7 @@ function card(m, o = {}) {
   return `<div class="card"><a href="#/manga/${m.id}"><div class="poster${blur}"><img loading="lazy" referrerpolicy="no-referrer" src="${esc(m.cover)}" alt=""><span class="badge">${typeOf(m.lang)}</span>${adult ? '<span class="a18">18+</span>' : ""}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(o.sub ?? subOf(m))}</p></a>${btn}</div>`;
 }
 const rail = html => `<div class="rw"><button class="rbtn l" aria-label="Scroll left">‹</button><div class="rail">${html}</div><button class="rbtn r" aria-label="Scroll right">›</button></div>`;
-const errHTML = e => `<div class="err"><p><b>Could not load.</b> ${esc(e.message || e)}</p><p class="meta">In the browser, the source may block requests from this page. Add a CORS proxy under Settings, or use the Android or desktop app.</p><button class="btn" id="retry">Try again</button></div>`;
+const errHTML = e => `<div class="err"><p><b>Could not load.</b> ${esc(e.message || e)}</p><p class="meta">${DB.settings.proxy ? "A proxy is set. Check its address in Settings (it should end with ?url=) and that the worker’s ORIGIN matches this site." : "In the browser, the source may block requests from this page. Add a CORS proxy under Settings, or use the Android or desktop app."}</p><button class="btn" id="retry">Try again</button></div>`;
 const progSub = id => { const p = DB.progress[id]; return p ? p.label + (p.done ? ", finished" : ", page " + ((p.page || 0) + 1)) : ""; };
 
 /* ---------- home ---------- */
@@ -497,19 +507,25 @@ async function vManga(id) {
   try {
     const m = M[id]?.tagIds ? M[id] : await fetchManga(id);
     rememberMeta(m);
-    const chs = await getChapters(id);
+    const all = await getChapters(id);
     if (app.dataset.v !== "m" + id) return;
+    const chs = all.filter(c => !c.ext), nExt = all.length - chs.length, lang = langFor(id);
+    const lname = k => LANGS[k] || k;
+    const langs = [...new Set([...(m.langs || []), lang])].sort((a, b) => lname(a).localeCompare(lname(b)));
+    const setTL = k => { DB.titleLang[id] = k; save(); vManga(id); };
     let newest = true, unread = false;
     const draw = () => {
       const p = DB.progress[id], read = p?.read || {};
-      let list = newest ? [...chs].reverse() : chs;
-      if (unread) list = list.filter(c => !read[c.id]);
+      let list = newest ? [...all].reverse() : all;
+      if (unread) list = list.filter(c => !c.ext && !read[c.id]);
       const idx = p ? chs.findIndex(c => c.id === p.cid) : -1;
       const next = p && idx >= 0 ? (p.done ? (chs[idx + 1] || chs[idx]) : chs[idx]) : chs[0];
       const inR = has("reading", id), inL = has("later", id);
+      const others = langs.filter(k => k !== lang);
+      const empty = `<div class="empty"><h2>No ${esc(lname(lang))} chapters</h2><p>${others.length ? "This title is also available in:" : "Nothing has been uploaded for this title yet."}</p>${others.length ? `<p style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${others.map(k => `<button class="btn sm" data-tl="${k}">${esc(lname(k))}</button>`).join("")}</p>` : ""}</div>`;
       app.innerHTML = `
         <div class="banner"><div class="hbg" style="background-image:url('${esc(m.coverBig)}')"></div>
-          <div class="bin"><div class="poster${isAdult(m.rating) && DB.settings.blur ? " blur" : ""}"><img src="${esc(m.coverBig || m.cover)}" alt=""></div>
+          <div class="bin"><div class="poster${isAdult(m.rating) && DB.settings.blur ? " blur" : ""}"><img referrerpolicy="no-referrer" src="${esc(m.coverBig || m.cover)}" alt=""></div>
           <div><h1>${esc(m.title)}</h1>
             <p class="meta">${typeOf(m.lang)}${m.status ? ", " + esc(m.status) : ""}${m.year ? ", " + m.year : ""}${m.authors.length ? " by " + esc(m.authors.slice(0, 2).join(" and ")) : ""}${isAdult(m.rating) ? ", 18+" : ""}</p>
             <div class="tg">${m.tags.slice(0, 8).map((t, i) => `<a href="#/explore" data-ex="${esc(JSON.stringify({ tag: m.tagIds[i], type: "all", sort: "popular" }))}">${esc(t)}</a>`).join("")}</div>
@@ -521,8 +537,11 @@ async function vManga(id) {
             </div></div></div></div>
         <div class="page" style="padding-top:8px">
           <details><summary class="meta" style="cursor:pointer;margin-bottom:8px">Synopsis</summary><p class="desc">${esc(m.desc) || "No synopsis available."}</p></details>
-          <div class="chp"><div class="chh"><h2>${chs.length} chapters</h2><div style="display:flex;gap:8px"><button class="btn sm ${unread ? "on" : ""}" id="b-u">Unread only</button><button class="btn sm" id="b-s">${newest ? "Newest first" : "Oldest first"}</button></div></div>
-          ${list.length ? `<ol class="chl">${list.map(c => `<li><a class="ch ${read[c.id] ? "read" : ""} ${p && p.cid === c.id && !p.done ? "cur" : ""}" href="#/read/${id}/${c.id}"><span>${esc(chLabel(c))}</span><small>${c.vol ? "Vol. " + esc(c.vol) + ", " : ""}${esc(c.group)}</small></a></li>`).join("")}</ol>` : `<p class="msg">${chs.length ? "You have read everything here." : "No chapters in this language yet. Change the language in Settings."}</p>`}</div>
+          <div class="chp"><div class="chh"><h2>${chs.length} chapters${nExt ? `, ${nExt} on official sites` : ""}</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="b-lang" aria-label="Chapter language">${langs.map(k => `<option value="${k}">${esc(lname(k))}</option>`).join("")}</select><button class="btn sm ${unread ? "on" : ""}" id="b-u">Unread only</button><button class="btn sm" id="b-s">${newest ? "Newest first" : "Oldest first"}</button></div></div>
+          ${nExt && !chs.length ? `<p class="msg">This title’s ${esc(lname(lang))} release is hosted by the publisher. Choose a chapter to open it on their official site.</p>` : ""}
+          ${list.length ? `<ol class="chl">${list.map(c => c.ext
+            ? `<li><a class="ch" href="${esc(c.ext)}" target="_blank" rel="noopener noreferrer"><span>${esc(chLabel(c))}</span><small>Official site ↗</small></a></li>`
+            : `<li><a class="ch ${read[c.id] ? "read" : ""} ${p && p.cid === c.id && !p.done ? "cur" : ""}" href="#/read/${id}/${c.id}"><span>${esc(chLabel(c))}</span><small>${c.vol ? "Vol. " + esc(c.vol) + ", " : ""}${esc(c.group)}</small></a></li>`).join("")}</ol>` : (all.length ? '<p class="msg">You have read everything here.</p>' : empty)}</div>
           <section class="shelf" id="sim" hidden><div class="sh"><h2>More like this</h2></div><div id="simr"></div></section>
         </div>`;
       const tog = (lid, msg) => { const on = !has(lid, id); setIn(lid, id, on); toast(on ? "Added to " + msg : "Removed from " + msg); draw(); };
@@ -531,6 +550,9 @@ async function vManga(id) {
       $("#b-m").onclick = () => listMenu(id);
       $("#b-s").onclick = () => { newest = !newest; draw(); };
       $("#b-u").onclick = () => { unread = !unread; draw(); };
+      $("#b-lang").value = lang;
+      $("#b-lang").onchange = e => setTL(e.target.value);
+      $$("[data-tl]").forEach(b => b.onclick = () => setTL(b.dataset.tl));
       const t = m.tagIds[0];
       if (t) fetchList({ tag: t, sort: "popular", limit: 14 }).then(r => {
         const it = r.items.filter(x => x.id !== id); if (!it.length || app.dataset.v !== "m" + id) return;
@@ -560,18 +582,24 @@ function vSettings() {
     <div class="row"><div>Theme</div><select id="s-theme"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Match device</option></select></div>
     <div class="row"><div>Backup and restore<small>Copy your lists and progress as text, or paste a backup to restore it.</small></div><button class="btn" id="s-bk">Open</button></div>
     <div class="row"><div>CORS proxy (browser only)<small>Optional. A URL prefix that the API address is appended to, for example https://your-proxy.example/?url=</small></div><input class="fi" type="text" id="s-proxy" placeholder="Leave empty if it works"></div>
+    <div class="row"><div>Test connection<small id="s-tout">Checks that the source answers, using your proxy if one is set.</small></div><button class="btn" id="s-test">Test</button></div>
     <div class="row"><div>Clear all data<small>Removes lists, progress and settings on this device.</small></div><button class="btn" id="s-reset">Clear</button></div>
     <p class="meta" style="margin-top:20px">Titles, covers and pages come from MangaDex and its community uploaders. Gutter stores your data only on this device.</p></div>`;
   $("#s-lang").value = s.lang; $("#s-mode").value = s.mode; $("#s-theme").value = s.theme;
   ["saver", "adult", "blur", "rtl"].forEach(k => $("#s-" + k).checked = s[k]);
   $("#s-proxy").value = s.proxy;
-  $("#s-lang").onchange = e => { s.lang = e.target.value; resetCaches(); save(); };
+  $("#s-lang").onchange = e => { s.lang = e.target.value; DB.titleLang = {}; resetCaches(); save(); };
   $("#s-mode").onchange = e => { s.mode = e.target.value; save(); };
   $("#s-theme").onchange = e => { s.theme = e.target.value; applyTheme(); save(); };
   $("#s-saver").onchange = e => { s.saver = e.target.checked; save(); };
   $("#s-rtl").onchange = e => { s.rtl = e.target.checked; save(); };
   $("#s-blur").onchange = e => { s.blur = e.target.checked; save(); };
   $("#s-proxy").onchange = e => { s.proxy = e.target.value.trim(); save(); };
+  $("#s-test").onclick = async () => {
+    const o = $("#s-tout"); o.textContent = "Testing…";
+    try { const r = await api("/manga/tag"); o.textContent = r.result === "ok" ? "Connected ✓ The source answered correctly." : "The source answered, but not as expected."; }
+    catch (e) { o.textContent = "Failed: " + (e.message || e); }
+  };
   $("#s-adult").onchange = e => {
     if (e.target.checked && !confirm("This shows sexually explicit titles. Continue only if you are 18 or older (or the age of majority where you live).")) { e.target.checked = false; return; }
     s.adult = e.target.checked; EX.only18 = false; resetCaches(); save();
@@ -605,9 +633,9 @@ async function reader(mid, cid) {
   R.hidden = false; R.classList.remove("hide"); document.body.classList.add("noscroll");
   R.innerHTML = '<p class="rmsg">Loading chapter…</p>';
   try {
-    const chs = await getChapters(mid);
+    const chs = (await getChapters(mid)).filter(c => !c.ext);
     const i = chs.findIndex(c => c.id === cid), c = chs[i];
-    if (!c) throw new Error("Chapter not found in this language.");
+    if (!c) throw new Error("This chapter is not available to read here.");
     const ah = await api("/at-home/server/" + cid);
     const ch = ah.chapter, saver = DB.settings.saver;
     const files = saver ? ch.dataSaver : ch.data, dir = saver ? "data-saver" : "data";
