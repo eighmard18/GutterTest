@@ -88,6 +88,7 @@ h1,h2,h3{font-weight:700;line-height:1.15}
 .poster img{width:100%;height:100%;object-fit:cover;display:block}
 .badge{position:absolute;left:8px;top:8px;padding:2px 9px;border-radius:99px;background:rgba(19,15,30,.78);color:#fff;font-size:12px;font-weight:700;backdrop-filter:blur(4px)}
 .a18{position:absolute;left:8px;bottom:8px;padding:2px 8px;border-radius:6px;background:var(--acc);color:var(--accink);font-size:12px;font-weight:800}
+.srcb{position:absolute;right:8px;bottom:8px;max-width:calc(100% - 52px);padding:2px 8px;border-radius:6px;background:rgba(19,15,30,.85);color:#fff;font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blur img{filter:blur(16px) saturate(.8)}
 .card:hover .blur img,.card:focus-within .blur img{filter:none}
 .card h3{font-size:15px;font-weight:600;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -199,7 +200,7 @@ textarea.fi{width:100%;height:150px;font:13px/1.4 ui-monospace,Menlo,Consolas,mo
 <script>
 "use strict";
 const API = "https://api.mangadex.org";
-// After deploying the Cloudflare Worker, put its address here, e.g. "https://gutter-proxy.yourname.workers.dev/?url="
+// After deploying the Cloudflare Worker, put its address here (several addresses can be separated by spaces), e.g. "https://gutter-proxy.yourname.workers.dev/?url="
 const DEFAULT_PROXY = "https://gutter-proxy.lefaqer00.workers.dev/?url=";
 const $ = (s, e = document) => e.querySelector(s);
 const $$ = (s, e = document) => [...e.querySelectorAll(s)];
@@ -281,22 +282,36 @@ function nameModal(title, val, ok) {
 
 /* ---------- source: MangaDex (add other sources here) ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let goodP = null;
+const proxyList = () => (DB.settings.proxy || "").split(/[\s,]+/).filter(Boolean).map(p => {
+  if (!/^https?:\/\//i.test(p)) p = "https://" + p;
+  if (!/url=/.test(p)) p = p.replace(/[?\/]*$/, "") + "/?url=";
+  return p;
+});
 async function api(path, params = {}, tries = 0) {
   const u = new URL(API + path);
   for (const [k, v] of Object.entries(params)) {
     if (v == null || v === "") continue;
     if (Array.isArray(v)) v.forEach(x => u.searchParams.append(k, x)); else u.searchParams.set(k, v);
   }
-  let p = (DB.settings.proxy || "").trim();
-  if (p && !/^https?:\/\//i.test(p)) p = "https://" + p;
-  if (p && !/url=/.test(p)) p = p.replace(/[?\/]*$/, "") + "/?url=";   // tolerate a value saved without "?url="
-  const r = await fetch(p ? p + encodeURIComponent(u.toString()) : u.toString());
-  if (r.status === 429 && tries < 3) { await sleep(1200); return api(path, params, tries + 1); }
-  if (!r.ok) {
-    let body = ""; try { body = (await r.text()).replace(/\s+/g, " ").slice(0, 160); } catch (e) {}
-    throw new Error(`Status ${r.status}${p ? " from the proxy" : ""} on ${path}${body ? ": " + body : ""}`);
+  const list = proxyList();
+  const order = list.length ? (goodP && list.includes(goodP) ? [goodP, ...list.filter(x => x !== goodP)] : list) : [""];
+  let lastErr;
+  for (let i = 0; i < order.length; i++) {
+    const p = order[i], last = i === order.length - 1;
+    let r;
+    try { r = await fetch(p ? p + encodeURIComponent(u.toString()) : u.toString()); }
+    catch (e) { lastErr = new Error(p ? "Could not reach the proxy " + new URL(p).host : "Could not reach the source (blocked, offline, or missing CORS access)"); continue; }
+    if (r.status === 429 && tries < 3) { await sleep(1200); return api(path, params, tries + 1); }
+    if (!r.ok) {
+      let body = ""; try { body = (await r.text()).replace(/\s+/g, " ").slice(0, 160); } catch (e) {}
+      lastErr = new Error(`Status ${r.status}${p ? " via " + new URL(p).host : ""} on ${path}${body ? ": " + body : ""}`);
+      if (last || r.status === 404) throw lastErr;
+      continue;
+    }
+    goodP = p; return r.json();
   }
-  return r.json();
+  throw lastErr;
 }
 const TYPES = { all: null, manga: ["ja"], manhwa: ["ko"], manhua: ["zh", "zh-hk"] };
 const TL = { all: "All", manga: "Manga", manhwa: "Manhwa", manhua: "Manhua" };
@@ -324,6 +339,7 @@ function mapManga(m) {
 }
 async function fetchManga(id) { return mapManga((await api("/manga/" + id, { "includes[]": ["cover_art", "author"] })).data); }
 async function fetchList(o) {
+  if (o.src === "al") return alList(o);
   const p = {
     limit: o.limit || 24, offset: o.offset || 0, "includes[]": ["cover_art", "author"],
     "contentRating[]": o.safe ? ["safe", "suggestive"] : ratings(o),
@@ -342,6 +358,83 @@ async function getTags() {
   const r = await api("/manga/tag");
   TAGS = r.data.filter(t => ["genre", "theme"].includes(t.attributes.group)).map(t => ({ id: t.id, name: t.attributes.name.en, group: t.attributes.group })).sort((a, b) => a.name.localeCompare(b.name));
   return TAGS;
+}
+/* ---------- source: AniList (discovery, ratings, official links) ---------- */
+const AL_URL = "https://graphql.anilist.co";
+const AL_FIELDS = "id title{romaji english native} synonyms coverImage{large extraLarge} bannerImage description(asHtml:false) genres averageScore status startDate{year} countryOfOrigin isAdult chapters externalLinks{site url}";
+const AL_GENRES = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"];
+const AL_SORT = { popular: "POPULARITY_DESC", latest: "UPDATED_AT_DESC", rated: "SCORE_DESC", relevance: "SEARCH_MATCH" };
+const AL_COUNTRY = { manga: "JP", manhwa: "KR", manhua: "CN" };
+async function alQuery(query, variables) {
+  let r;
+  try { r = await fetch(AL_URL, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ query, variables }) }); }
+  catch (e) { throw new Error("Could not reach AniList (blocked, offline, or missing CORS access)"); }
+  if (!r.ok) throw new Error("AniList answered with status " + r.status);
+  const j = await r.json();
+  if (j.errors) throw new Error(j.errors[0].message);
+  return j.data;
+}
+function mapAL(m) {
+  const t = m.title || {};
+  const x = {
+    id: "al:" + m.id, al: m.id,
+    title: t.english || t.romaji || t.native || "Untitled",
+    titles: [t.english, t.romaji, t.native, ...(m.synonyms || [])].filter(Boolean),
+    desc: (m.description || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""),
+    cover: m.coverImage?.large || "", coverBig: m.coverImage?.extraLarge || m.coverImage?.large || "", banner: m.bannerImage || "",
+    lang: { JP: "ja", KR: "ko", CN: "zh", TW: "zh-hk" }[m.countryOfOrigin] || "ja",
+    status: (m.status || "").toLowerCase().replace(/_/g, " "), year: m.startDate?.year,
+    rating: m.isAdult ? "erotica" : "safe", tags: m.genres || [], tagIds: [], langs: [], authors: [],
+    score: m.averageScore, chapters: m.chapters, links: (m.externalLinks || []).filter(l => l.url)
+  };
+  return (M[x.id] = x);
+}
+async function alList(o) {
+  const per = o.limit || 24, page = Math.floor((o.offset || 0) / per) + 1;
+  const v = { page, perPage: per, sort: [AL_SORT[o.q ? "relevance" : (o.sort === "relevance" ? "popular" : (o.sort || "popular"))]] };
+  if (o.q) v.search = o.q;
+  if (AL_COUNTRY[o.type]) v.country = AL_COUNTRY[o.type];
+  if (o.tag) v.genre = o.tag;
+  if (!DB.settings.adult) v.adult = false; else if (o.only18) v.adult = true;
+  const d = await alQuery(`query($page:Int,$perPage:Int,$search:String,$sort:[MediaSort],$country:CountryCode,$genre:String,$adult:Boolean){Page(page:$page,perPage:$perPage){pageInfo{total} media(type:MANGA,search:$search,sort:$sort,countryOfOrigin:$country,genre:$genre,isAdult:$adult,format_not_in:[NOVEL]){${AL_FIELDS}}}}`, v);
+  return { items: d.Page.media.map(mapAL), total: d.Page.pageInfo.total };
+}
+async function alOne(id) { return mapAL((await alQuery(`query($id:Int){Media(id:$id,type:MANGA){${AL_FIELDS}}}`, { id })).Media); }
+
+const norm = x => String(x).toLowerCase().replace(/[^a-z0-9]+/g, "");
+const ALM = {};
+async function alMatch(m) {
+  if (ALM[m.id] !== undefined) return ALM[m.id];
+  try { const r = await alList({ q: m.title, limit: 5 }); const n = norm(m.title); return (ALM[m.id] = r.items.find(x => x.titles.some(t => norm(t) === n)) || null); }
+  catch (e) { return null; }
+}
+
+/* ---------- combined search: MangaDex + AniList in one list ---------- */
+async function combinedList(o) {
+  const per = 20, page = o.page || 0;
+  const md = { ...o, src: "md", limit: per, offset: page * per };
+  const al = { ...o, src: "al", limit: per, offset: page * per };
+  if (o.tag) { // genres are names here; map them to MangaDex tag ids where a match exists
+    const t = await getTags().catch(() => []);
+    const hit = t.find(x => x.name.toLowerCase() === String(o.tag).toLowerCase());
+    md.tag = hit ? hit.id : "";
+  }
+  const [a, b] = await Promise.allSettled([fetchList(md), alList(al)]);
+  if (a.status === "rejected" && b.status === "rejected") throw a.reason;
+  const warn = [];
+  if (a.status === "rejected") warn.push("MangaDex unavailable: " + (a.reason.message || a.reason));
+  if (b.status === "rejected") warn.push("AniList unavailable: " + (b.reason.message || b.reason));
+  const mdItems = a.status === "fulfilled" ? a.value.items : [], alItems = b.status === "fulfilled" ? b.value.items : [];
+  const alByKey = new Map();
+  alItems.forEach(x => x.titles.forEach(t => alByKey.set(norm(t), x)));
+  const used = new Set(), both = [], mdOnly = [];
+  for (const m of mdItems) {
+    const hit = alByKey.get(norm(m.title));
+    if (hit && !used.has(hit)) { used.add(hit); m.score = hit.score; m.links = hit.links; m.from = "both"; both.push(m); }
+    else { m.from = "md"; mdOnly.push(m); }
+  }
+  const alOnly = alItems.filter(x => !used.has(x)).map(x => { x.from = "al"; return x; });
+  return { items: [...both, ...mdOnly, ...alOnly], total: Math.max(a.value?.total || 0, b.value?.total || 0), warn: warn.join("   "), per };
 }
 const chCache = {};
 const langFor = id => (DB.titleLang && DB.titleLang[id]) || DB.settings.lang;
@@ -374,14 +467,15 @@ async function getChapters(id) {
 const chLabel = c => (c.num != null ? "Ch. " + c.num : "Oneshot") + (c.title ? " – " + c.title : "");
 
 /* ---------- shared UI pieces ---------- */
-const subOf = m => [typeOf(m.lang), m.status].filter(Boolean).join(", ");
+const subOf = m => [typeOf(m.lang), m.status, m.score ? (m.score / 10).toFixed(1) + " ★" : ""].filter(Boolean).join(", ");
+const hrefOf = m => String(m.id).startsWith("al:") ? "#/al/" + String(m.id).slice(3) : "#/manga/" + m.id;
 function card(m, o = {}) {
   const adult = isAdult(m.rating), blur = adult && DB.settings.blur ? " blur" : "";
   const later = has("later", m.id);
   const btn = o.rm
     ? `<button class="qa" data-rm="${m.id}" title="Remove from this list" aria-label="Remove from this list">✕</button>`
     : `<button class="qa ${later ? "on" : ""}" data-later="${m.id}" title="Read later" aria-label="Toggle Read later">${later ? "✓" : "+"}</button>`;
-  return `<div class="card"><a href="#/manga/${m.id}"><div class="poster${blur}"><img loading="lazy" referrerpolicy="no-referrer" src="${esc(m.cover)}" alt=""><span class="badge">${typeOf(m.lang)}</span>${adult ? '<span class="a18">18+</span>' : ""}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(o.sub ?? subOf(m))}</p></a>${btn}</div>`;
+  return `<div class="card"><a href="${hrefOf(m)}"><div class="poster${blur}"><img loading="lazy" referrerpolicy="no-referrer" src="${esc(m.cover)}" alt=""><span class="badge">${typeOf(m.lang)}</span>${adult ? '<span class="a18">18+</span>' : ""}${o.chip && m.from ? `<span class="srcb">${m.from === "both" ? "MangaDex + AniList" : m.from === "md" ? "MangaDex" : "AniList"}</span>` : ""}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(o.sub ?? subOf(m))}</p></a>${btn}</div>`;
 }
 const rail = html => `<div class="rw"><button class="rbtn l" aria-label="Scroll left">‹</button><div class="rail">${html}</div><button class="rbtn r" aria-label="Scroll right">›</button></div>`;
 const errHTML = e => `<div class="err"><p><b>Could not load.</b> ${esc(e.message || e)}</p><p class="meta">${DB.settings.proxy ? "A proxy is set. Check its address in Settings (it should end with ?url=) and that the worker’s ORIGIN matches this site." : "In the browser, the source may block requests from this page. Add a CORS proxy under Settings, or use the Android or desktop app."}</p><button class="btn" id="retry">Try again</button></div>`;
@@ -395,6 +489,7 @@ const SHELVES = () => {
     { t: "Popular now", o: { sort: "popular" } },
     { t: "Fresh chapters", o: { sort: "latest" } },
     { t: "Top rated", o: { sort: "rated" } },
+    { t: "Trending on AniList", o: { src: "al", sort: "popular" } },
     { t: "Trending manhwa", o: { type: "manhwa", sort: "popular" } },
     { t: "Manhua to try", o: { type: "manhua", sort: "popular" } },
     { t: "Manga favorites", o: { type: "manga", sort: "popular" } }
@@ -430,7 +525,7 @@ async function vHome() {
     if (!alive()) return;
     if (HOME.hero.length) { $("#herow").innerHTML = heroHTML(HOME.hero); startHero(); }
     for (let i = 0; i < sh.length; i++) {
-      if (!HOME.shelves[i]) HOME.shelves[i] = (await fetchList({ ...sh[i].o, limit: 20 })).items;
+      if (!HOME.shelves[i]) { try { HOME.shelves[i] = (await fetchList({ ...sh[i].o, limit: 20 })).items; } catch (e) { if (sh[i].o.src === "al") HOME.shelves[i] = []; else throw e; } }
       if (!alive()) return;
       const box = $("#sh" + i);
       if (HOME.shelves[i].length) box.lastElementChild.outerHTML = rail(HOME.shelves[i].map(m => card(m)).join(""));
@@ -443,17 +538,30 @@ async function vHome() {
 }
 
 /* ---------- explore ---------- */
-const EX = { q: "", type: "all", sort: "popular", tag: "", only18: false, items: [], offset: 0, total: 0 };
+const EX = { src: "all", page: 0, seen: new Set(), more: false, q: "", type: "all", sort: "popular", tag: "", only18: false, items: [], offset: 0, total: 0 };
 async function exLoad(reset) {
-  if (reset) { EX.items = []; EX.offset = 0; EX.total = 0; $("#grid").innerHTML = ""; }
+  if (reset) { EX.items = []; EX.offset = 0; EX.page = 0; EX.seen = new Set(); EX.total = 0; EX.more = false; $("#grid").innerHTML = ""; $("#warn").textContent = ""; }
   const more = $("#more"); more.innerHTML = '<p class="msg">Loading…</p>';
   try {
-    const r = await fetchList({ ...EX, offset: EX.offset });
-    EX.items.push(...r.items); EX.offset += r.items.length; EX.total = r.total;
+    let r, fresh;
+    if (EX.src === "all") {
+      r = await combinedList({ ...EX });
+      EX.page++; EX.more = EX.page * r.per < r.total;
+      fresh = r.items.filter(m => {   // the same title can show up again on a later page
+        if (EX.seen.has(norm(m.title))) return false;
+        [norm(m.title), ...(m.titles || []).map(norm)].forEach(k => EX.seen.add(k));
+        return true;
+      });
+    } else {
+      r = await fetchList({ ...EX, offset: EX.offset });
+      EX.offset += r.items.length; EX.more = EX.offset < r.total; fresh = r.items;
+    }
+    EX.items.push(...fresh); EX.total = r.total;
     if (app.dataset.v !== "explore") return;
-    $("#grid").innerHTML = EX.items.map(m => card(m)).join("");
+    $("#warn").textContent = r.warn || "";
+    $("#grid").innerHTML = EX.items.map(m => card(m, { chip: EX.src === "all" })).join("");
     if (!EX.items.length) more.innerHTML = '<div class="empty"><h2>No titles found</h2><p>Try a different search or filter.</p></div>';
-    else if (EX.offset < EX.total) { more.innerHTML = '<button class="btn" id="lm">Load more</button>'; $("#lm").onclick = () => exLoad(false); }
+    else if (EX.more) { more.innerHTML = '<button class="btn" id="lm">Load more</button>'; $("#lm").onclick = () => exLoad(false); }
     else more.innerHTML = "";
   } catch (e) { if (app.dataset.v !== "explore") return; more.innerHTML = errHTML(e); $("#retry").onclick = () => exLoad(false); }
 }
@@ -462,25 +570,28 @@ function vExplore() {
   app.innerHTML = `<div class="page"><h1 class="pt">Explore</h1>
     <form id="ef"><input class="big" id="eq" type="search" placeholder="Search by title" value="${esc(EX.q)}" aria-label="Search by title"></form>
     <div class="filters">
+      <select id="esrc" aria-label="Source"><option value="all">All sources (combined)</option><option value="md">MangaDex only</option><option value="al">AniList only</option></select>
       <div class="seg" id="seg">${Object.keys(TYPES).map(k => `<button data-t="${k}" class="${k === EX.type ? "on" : ""}">${TL[k]}</button>`).join("")}</div>
       <select id="esort" aria-label="Sort by"><option value="relevance">Best match</option><option value="popular">Most followed</option><option value="latest">Latest updates</option><option value="rated">Top rated</option></select>
       <select id="etag" aria-label="Genre"><option value="">All genres</option></select>
       ${DB.settings.adult ? `<button class="btn sm ${EX.only18 ? "on" : ""}" id="o18">18+ only</button>` : ""}
-    </div><div id="grid" class="grid"></div><div id="more" class="more"></div></div>`;
-  $("#esort").value = EX.sort;
-  $("#seg").onclick = e => { const t = e.target.dataset.t; if (!t) return; EX.type = t; vExplore(); };
+    </div><div id="warn" class="meta" style="margin:-8px 0 14px"></div><div id="grid" class="grid"></div><div id="more" class="more"></div></div>`;
+  $("#esort").value = EX.sort; $("#esrc").value = EX.src;
+  $("#esrc").onchange = e => { EX.src = e.target.value; EX.tag = ""; EX.items = []; EX.offset = 0; vExplore(); };
+  $("#seg").onclick = e => { const t = e.target.dataset.t; if (!t) return; EX.type = t; EX.items = []; EX.offset = 0; vExplore(); };
   $("#esort").onchange = e => { EX.sort = e.target.value; exLoad(true); };
   $("#etag").onchange = e => { EX.tag = e.target.value; exLoad(true); };
-  if ($("#o18")) $("#o18").onclick = () => { EX.only18 = !EX.only18; vExplore(); };
+  if ($("#o18")) $("#o18").onclick = () => { EX.only18 = !EX.only18; EX.items = []; EX.offset = 0; vExplore(); };
   $("#ef").onsubmit = e => { e.preventDefault(); EX.q = $("#eq").value.trim(); EX.sort = EX.q ? "relevance" : (EX.sort === "relevance" ? "popular" : EX.sort); $("#esort").value = EX.sort; exLoad(true); };
-  getTags().then(t => {
+  if (EX.src === "al" || EX.src === "all") { $("#etag").innerHTML = '<option value="">All genres</option>' + AL_GENRES.map(g => `<option value="${g}">${g}</option>`).join(""); $("#etag").value = EX.tag; }
+  else getTags().then(t => {
     if (app.dataset.v !== "explore") return;
     const opt = g => t.filter(x => x.group === g).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
     $("#etag").innerHTML = `<option value="">All genres</option><optgroup label="Genres">${opt("genre")}</optgroup><optgroup label="Themes">${opt("theme")}</optgroup>`;
     $("#etag").value = EX.tag;
   }).catch(() => {});
   if (EX.sort === "relevance" && !EX.q) EX.sort = "popular", $("#esort").value = "popular";
-  if (EX.items.length) { $("#grid").innerHTML = EX.items.map(m => card(m)).join(""); $("#more").innerHTML = EX.offset < EX.total ? '<button class="btn" id="lm">Load more</button>' : ""; if ($("#lm")) $("#lm").onclick = () => exLoad(false); }
+  if (EX.items.length) { $("#grid").innerHTML = EX.items.map(m => card(m, { chip: EX.src === "all" })).join(""); $("#more").innerHTML = EX.more ? '<button class="btn" id="lm">Load more</button>' : ""; if ($("#lm")) $("#lm").onclick = () => exLoad(false); }
   else exLoad(true);
 }
 
@@ -528,6 +639,7 @@ async function vManga(id) {
           <div class="bin"><div class="poster${isAdult(m.rating) && DB.settings.blur ? " blur" : ""}"><img referrerpolicy="no-referrer" src="${esc(m.coverBig || m.cover)}" alt=""></div>
           <div><h1>${esc(m.title)}</h1>
             <p class="meta">${typeOf(m.lang)}${m.status ? ", " + esc(m.status) : ""}${m.year ? ", " + m.year : ""}${m.authors.length ? " by " + esc(m.authors.slice(0, 2).join(" and ")) : ""}${isAdult(m.rating) ? ", 18+" : ""}</p>
+            <div class="tg" id="olinks"></div>
             <div class="tg">${m.tags.slice(0, 8).map((t, i) => `<a href="#/explore" data-ex="${esc(JSON.stringify({ tag: m.tagIds[i], type: "all", sort: "popular" }))}">${esc(t)}</a>`).join("")}</div>
             <div class="bact">
               ${next ? `<a class="btn primary" href="#/read/${id}/${next.id}">${p ? (p.done && chs[idx + 1] ? "Read next: " : "Continue: ") + esc(chLabel(next).split(" – ")[0]) : "Start reading"}</a>` : ""}
@@ -550,6 +662,10 @@ async function vManga(id) {
       $("#b-m").onclick = () => listMenu(id);
       $("#b-s").onclick = () => { newest = !newest; draw(); };
       $("#b-u").onclick = () => { unread = !unread; draw(); };
+      alMatch(m).then(a => {
+        const box = $("#olinks");
+        if (a && a.links.length && box && app.dataset.v === "m" + id) box.innerHTML = a.links.slice(0, 6).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)} ↗</a>`).join("");
+      });
       $("#b-lang").value = lang;
       $("#b-lang").onchange = e => setTL(e.target.value);
       $$("[data-tl]").forEach(b => b.onclick = () => setTL(b.dataset.tl));
@@ -561,6 +677,53 @@ async function vManga(id) {
     };
     draw();
   } catch (e) { app.innerHTML = `<div class="page">${errHTML(e)}</div>`; $("#retry").onclick = () => vManga(id); }
+}
+
+async function vAL(alId) {
+  const id = "al:" + alId;
+  app.dataset.v = id;
+  app.innerHTML = '<p class="msg">Loading…</p>';
+  try {
+    const m = M[id] && M[id].links ? M[id] : await alOne(+alId);
+    rememberMeta(m);
+    if (app.dataset.v !== id) return;
+    const norm = x => String(x).toLowerCase().replace(/[^a-z0-9]+/g, "");
+    let bridge = { state: "loading" };
+    const draw = () => {
+      const inR = has("reading", id), inL = has("later", id);
+      const lname = LANGS[DB.settings.lang] || DB.settings.lang;
+      const main = bridge.exact ? `<a class="btn primary" href="#/manga/${bridge.exact.id}">Read on MangaDex</a>` : `<button class="btn" disabled>${bridge.state === "loading" ? "Finding it on MangaDex…" : "Not found on MangaDex"}</button>`;
+      app.innerHTML = `
+        <div class="banner"><div class="hbg" style="background-image:url('${esc(m.banner || m.coverBig)}')"></div>
+          <div class="bin"><div class="poster${isAdult(m.rating) && DB.settings.blur ? " blur" : ""}"><img referrerpolicy="no-referrer" src="${esc(m.coverBig || m.cover)}" alt=""></div>
+          <div><h1>${esc(m.title)}</h1>
+            <p class="meta">${typeOf(m.lang)}${m.status ? ", " + esc(m.status) : ""}${m.year ? ", " + m.year : ""}${m.score ? ", " + (m.score / 10).toFixed(1) + " ★ on AniList" : ""}${isAdult(m.rating) ? ", 18+" : ""}</p>
+            <div class="tg">${m.tags.slice(0, 8).map(t => `<span>${esc(t)}</span>`).join("")}</div>
+            <div class="bact">${main}
+              <button class="btn ${inR ? "on" : ""}" id="b-r">${inR ? "In reading list ✓" : "+ Reading list"}</button>
+              <button class="btn ${inL ? "on" : ""}" id="b-l">${inL ? "Saved for later ✓" : "+ Read later"}</button>
+              <button class="btn" id="b-m">Lists…</button></div></div></div></div>
+        <div class="page" style="padding-top:8px">
+          <p class="desc">${esc(m.desc) || "No synopsis available."}</p>
+          ${m.links.length ? `<section class="shelf" style="margin-top:8px"><div class="sh"><h2>Official and listed sites</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px">${m.links.map(l => `<a class="btn sm" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)} ↗</a>`).join("")}</div></section>` : ""}
+          ${bridge.state === "done" && !bridge.exact ? (bridge.items.length ? `<section class="shelf"><div class="sh"><h2>Closest matches on MangaDex</h2></div>${rail(bridge.items.map(x => card(x)).join(""))}</section>` : `<p class="msg">No ${esc(lname)} chapters for this title were found on MangaDex. Try the sites above or change the language in Settings.</p>`) : ""}
+        </div>`;
+      const tog = (lid, msg) => { const on = !has(lid, id); setIn(lid, id, on); toast(on ? "Added to " + msg : "Removed from " + msg); draw(); };
+      $("#b-r").onclick = () => tog("reading", "Reading list");
+      $("#b-l").onclick = () => tog("later", "Read later");
+      $("#b-m").onclick = () => listMenu(id);
+    };
+    draw();
+    const names = new Set(m.titles.map(norm));
+    let items = [];
+    try {
+      items = (await fetchList({ q: m.title, limit: 8 })).items;
+      if (!items.length && m.titles[1]) items = (await fetchList({ q: m.titles[1], limit: 8 })).items;
+    } catch (e) {}
+    if (app.dataset.v !== id) return;
+    bridge = { state: "done", items, exact: items.find(x => names.has(norm(x.title))) };
+    draw();
+  } catch (e) { app.innerHTML = `<div class="page">${errHTML(e)}</div>`; $("#retry").onclick = () => vAL(alId); }
 }
 
 /* ---------- settings ---------- */
@@ -581,10 +744,10 @@ function vSettings() {
     <h2 class="sec">App</h2>
     <div class="row"><div>Theme</div><select id="s-theme"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Match device</option></select></div>
     <div class="row"><div>Backup and restore<small>Copy your lists and progress as text, or paste a backup to restore it.</small></div><button class="btn" id="s-bk">Open</button></div>
-    <div class="row"><div>CORS proxy (browser only)<small>Optional. A URL prefix that the API address is appended to, for example https://your-proxy.example/?url=</small></div><input class="fi" type="text" id="s-proxy" placeholder="Leave empty if it works"></div>
+    <div class="row"><div>CORS proxies (browser only)<small>Optional. One or more proxy addresses separated by spaces. They are tried in order and the one that works is remembered. Needed for MangaDex only.</small></div><input class="fi" type="text" id="s-proxy" placeholder="Leave empty if it works"></div>
     <div class="row"><div>Test connection<small id="s-tout">Checks that the source answers, using your proxy if one is set.</small></div><button class="btn" id="s-test">Test</button></div>
     <div class="row"><div>Clear all data<small>Removes lists, progress and settings on this device.</small></div><button class="btn" id="s-reset">Clear</button></div>
-    <p class="meta" style="margin-top:20px">Titles, covers and pages come from MangaDex and its community uploaders. Gutter stores your data only on this device.</p></div>`;
+    <p class="meta" style="margin-top:20px">Chapters come from MangaDex and its community uploaders. AniList provides discovery and links to official sites. Gutter stores your data only on this device.</p></div>`;
   $("#s-lang").value = s.lang; $("#s-mode").value = s.mode; $("#s-theme").value = s.theme;
   ["saver", "adult", "blur", "rtl"].forEach(k => $("#s-" + k).checked = s[k]);
   $("#s-proxy").value = s.proxy;
@@ -596,9 +759,10 @@ function vSettings() {
   $("#s-blur").onchange = e => { s.blur = e.target.checked; save(); };
   $("#s-proxy").onchange = e => { s.proxy = e.target.value.trim(); save(); };
   $("#s-test").onclick = async () => {
-    const o = $("#s-tout"); o.textContent = "Testing…";
-    try { const r = await api("/manga/tag"); o.textContent = r.result === "ok" ? "Connected ✓ The source answered correctly." : "The source answered, but not as expected."; }
-    catch (e) { o.textContent = "Failed: " + (e.message || e); }
+    const o = $("#s-tout"); o.textContent = "Testing…"; const out = [];
+    try { const r = await api("/manga/tag"); out.push(r.result === "ok" ? "MangaDex: connected ✓" : "MangaDex: unexpected reply"); } catch (e) { out.push("MangaDex failed: " + (e.message || e)); }
+    try { await alQuery("query{Page(perPage:1){media(type:MANGA){id}}}", {}); out.push("AniList: connected ✓"); } catch (e) { out.push("AniList failed: " + (e.message || e)); }
+    o.textContent = out.join("   ");
   };
   $("#s-adult").onchange = e => {
     if (e.target.checked && !confirm("This shows sexually explicit titles. Continue only if you are 18 or older (or the age of majority where you live).")) { e.target.checked = false; return; }
@@ -735,7 +899,7 @@ document.addEventListener("click", e => {
     e.preventDefault(); const lid = (location.hash.split("/")[2]) || "reading";
     setIn(lid, t.dataset.rm, false); route(true);
   } else if (t.dataset.ex) {
-    Object.assign(EX, { q: "", type: "all", sort: "popular", tag: "", only18: false, items: [], offset: 0, total: 0 }, JSON.parse(t.dataset.ex));
+    Object.assign(EX, { src: "md", q: "", type: "all", sort: "popular", tag: "", only18: false, items: [], offset: 0, total: 0 }, JSON.parse(t.dataset.ex));
     if (location.hash === "#/explore") route();
   } else if (t.classList.contains("rbtn")) {
     const r = $(".rail", t.parentElement); r.scrollBy({ left: (t.classList.contains("l") ? -1 : 1) * r.clientWidth * .85, behavior: "smooth" });
@@ -744,7 +908,7 @@ document.addEventListener("click", e => {
 $("#hs").onsubmit = e => {
   e.preventDefault();
   const q = $("#hq").value.trim(); if (!q) return;
-  Object.assign(EX, { q, type: "all", sort: "relevance", tag: "", only18: false, items: [], offset: 0, total: 0 });
+  Object.assign(EX, { src: "all", q, type: "all", sort: "relevance", tag: "", only18: false, items: [], offset: 0, total: 0 });
   $("#hq").value = ""; $("#hq").blur();
   if (location.hash === "#/explore") route(); else location.hash = "#/explore";
 };
@@ -756,10 +920,11 @@ function route(keep) {
   if (a === "read") { if (!app.dataset.v) vManga(b); return reader(b, c); }
   R.hidden = true; R.innerHTML = ""; rState = null; document.body.classList.remove("noscroll");
   clearInterval(heroTimer);
-  $$("#dnav a,#bnav a").forEach(x => x.classList.toggle("on", x.dataset.r === a || (a === "manga" && x.dataset.r === "explore")));
+  $$("#dnav a,#bnav a").forEach(x => x.classList.toggle("on", x.dataset.r === a || ((a === "manga" || a === "al") && x.dataset.r === "explore")));
   if (keep !== true) window.scrollTo(0, 0);
   const y = keep === true ? window.scrollY : 0;
   if (a === "manga") vManga(b);
+  else if (a === "al") vAL(b);
   else if (a === "explore") vExplore();
   else if (a === "lists") vLists(b);
   else if (a === "settings") vSettings();
